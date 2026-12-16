@@ -4,15 +4,22 @@ A single-file browser app for difficult English words: type any word and it
 comes back with its **Indonesian translation**, an **example sentence**, and its
 **category** — looked up live in a public dictionary.
 
-**Open `index.html` by double-clicking it.** No build step, no server, no
-dependencies, nothing to install.
+Sign in and every lookup you make is kept in your account, opens newest-first on
+any device, and the whole history downloads in one click as a real Excel
+workbook.
+
+**Live app:** <https://subhanaristiadi.github.io/kata-sulit/>
+
+Open `index.html` by double-clicking it. No build step, no server, no
+dependencies, no framework, no CDN.
 
 ```
 kata-sulit/
-├── index.html          the whole app — markup, styles and script in one file
-├── README.md           this file
-├── shots/              screenshots of the six main states
-└── tests/              the test suites (Node 18+; only the browser tests need Chrome)
+├── index.html            the whole app — markup, styles and script in one file
+├── supabase/schema.sql   the table, row-level security and upsert function accounts need
+├── shots/                screenshots of the nine main states
+├── tests/                the test suites (Node 22+; only the browser ones need Chrome)
+└── README.md             this file
 ```
 
 ---
@@ -26,15 +33,58 @@ kata-sulit/
 | **Example sentence** | Taken from the dictionary entry, with the headword marked. |
 | **Category** | The part of speech the dictionary reports — Noun, Verb, Adjective, Adverb, and the rest. A multi-word lookup with no entry becomes *Phrase*. |
 | **Meaning** | Up to three definitions, one per part of speech, plus a few synonyms. |
-| **My list** | Save any result and it stays in this browser, with its own category chips, A–Z/Newest sort, and a random-word button. |
+| **Account history** | Signed in, every word you look up — with translation, example, category, definition and pronunciation — is kept in your account. The sidebar becomes that history, newest first, with the same category chips. |
+| **Download Excel** | One click turns the whole account history into a genuine `.xlsx` file, newest lookup first. |
+| **My list** | Signed out, save any result and it stays in this browser, with its own category chips, A–Z/Newest sort, and a random-word button. |
 | **Copy entry** | Puts word, category, translation, example and meaning on the clipboard. |
 | **Dark mode** | Follows your system preference on first run, then remembers your choice. |
 
 ### There is no built-in word list
 
 Every word is fetched when you ask for it; nothing ships with the app. The only
-words that live on your device are the ones you save to **My list**, plus a cache
-of recent lookups so a word you already looked up keeps working offline.
+words that live on your device are the ones you save to **My list**, a cache of
+recent lookups so a word you already looked up keeps working offline, and a
+snapshot of your own account history.
+
+### Accounts are optional
+
+The app is configured with an empty project, so out of the box there are no
+account buttons and it behaves exactly like the local app: lookup, My list,
+cache, theme. Accounts turn on when you paste a Supabase project URL and its
+public anon key — see [Turn on accounts](#turn-on-accounts-one-time-setup).
+Once configured, **Sign in** sits in the top bar for signed-out visitors, and
+signing in is what switches the sidebar from this device's My list to the
+account history.
+
+## Accounts, history and Excel
+
+| | |
+|---|---|
+| **Create an account** | *Sign in → Create account*: email and password (at least six characters). Depending on the project's email settings, a new account either signs in at once or asks you to open the confirmation link first. An address that already has an account is told so. |
+| **Sign in / out** | Signing in loads the account's whole history from the database. Signing out clears the session and the history view from this browser — the rows stay in the account and the local My list is back. |
+| **Reset your password** | *Forgot password?*: enter the email, open the reset link it sends, choose a new password in the dialog that opens, and you stay signed in. |
+| **History** | Every word the app resolves for you while you are signed in — including a word answered from the cache — becomes one history row: word, category, Indonesian translation, example sentence, definition, pronunciation, which translator answered, how many times you looked it up, and when you first and last looked it up. Looking the same word up again updates its content, adds to the count and moves it to the top. |
+| **Remove from history** | Open a history word and use *Remove from history*: the row disappears at once and is deleted from the database. If the server cannot be told, the row is put back and a message says so. |
+| **Download Excel** | The *Excel* button in the list header re-reads the history from the account first, then builds and downloads the file in the page. Nothing is uploaded to a third party and nothing is generated server-side. |
+| **Offline** | Lookups need the network, as always. A lookup that cannot be recorded is queued on the device and sent the next time the page is online, you sign in, or you look another word up. A removal is applied at once; if the server refuses it, the row comes back and a message says so. The account history is also cached as a snapshot, so a signed-in page opens with content even before the server answers. |
+
+### The Excel file
+
+The download is named `kata-sulit-history-YYYY-MM-DD.xlsx` (today's date) and
+contains one sheet, **History**, newest lookup first, with these columns:
+
+| Word | Category | Indonesian translation | Example sentence | Definition | Pronunciation | Times looked up | First looked up | Last looked up |
+|---|---|---|---|---|---|---|---|---|
+| serendipity | Noun | kebetulan yang menyenangkan | Finding it was pure serendipity. | An unplanned fortunate discovery. | /ˌser.ənˈdɪp.ə.ti/ | 4 | 2026-12-02 11:10 | 2026-12-16 05:40 |
+
+The header row is frozen, bold, white on violet, and carries an auto-filter over
+the whole table; the columns are sized for their content, so a definition sits
+in its own cell rather than being cut off. *Times looked up* is a real number and
+timestamps are written in your local time as `YYYY-MM-DD HH:MM`. The workbook is
+written by hand in the page — a stored ZIP container
+with the six OOXML parts, CRC-32 checksums and inline strings — so there is no
+library, no CDN and no server involved. Readers that open `.xlsx` directly
+(Excel, LibreOffice, Numbers, Google Sheets, openpyxl) all read it normally.
 
 ## Where the answers come from
 
@@ -43,30 +93,106 @@ of recent lookups so a word you already looked up keeps working offline.
 | [Free Dictionary API](https://dictionaryapi.dev/) (`api.dictionaryapi.dev`) | definition, part of speech, example, pronunciation, synonyms. Based on Wiktionary, CC BY-SA 3.0. |
 | [MyMemory](https://mymemory.translated.net/) (`api.mymemory.translated.net`) | the Indonesian translation. |
 | `translate.googleapis.com` | fallback translation when MyMemory returns an error message or simply echoes the English word back. |
+| Your Supabase project | accounts and your history rows — only when configured and you are signed in. |
 
-All three are public endpoints called straight from the page; there is no proxy
-and no key. If one is unreachable the app tells you which failure it was:
+All endpoints are called straight from the page; there is no proxy. If one is
+unreachable the app tells you which failure it was:
 
 - **No entry for “…”** — the word was genuinely not found (spelling, or try the base form).
 - **Couldn't reach the dictionary** — the request itself failed. A *Retry* button appears.
-- **You're offline** — nothing was requested. Words you saved still open.
+- **You're offline** — nothing was requested. Words already looked up still open from the cache.
 
-## Reading it offline
+## Turn on accounts (one-time setup)
 
-`file://` pages are not treated as a secure origin everywhere, so all storage is
-guarded with `try/catch`: the app works even when the browser refuses to store
-anything.
+Accounts and history are backed by a free [Supabase](https://supabase.com/)
+project. The page talks to its Auth and REST endpoints directly — there is no
+SDK — and ships only the project URL and the **public anon key**.
+
+1. **Create a project** at <https://supabase.com/dashboard> (the free tier is
+   enough).
+2. **Create the table.** In the dashboard open **SQL Editor → New query**, paste
+   the whole of [`supabase/schema.sql`](supabase/schema.sql), and run it. It is
+   safe to run again. It creates:
+   - `public.history` — one row per user per word, unique on
+     `(user_id, word)`, with `times`, `first_seen`, `last_seen`;
+   - row-level security policies so each signed-in user can only read, insert,
+     update and delete **their own** rows, and the `anon` role gets nothing;
+   - `public.record_lookup(...)` — a `security definer` function that upserts one
+     lookup: inserts the word the first time, otherwise updates its content,
+     adds to `times` and bumps `last_seen`.
+3. **Point the project's links at the app.** In **Authentication → URL
+   Configuration**, set **Site URL** to
+   `https://subhanaristiadi.github.io/kata-sulit/` and add the same address to
+   **Redirect URLs**. Email links (confirmation, password reset) return to this
+   page. Use your own address if you host a fork.
+4. **Arrange for email to arrive.** Supabase's built-in SMTP service only
+   delivers to addresses that are members of the project — anyone else's
+   confirmation or reset mail is silently dropped. Before opening the app to
+   other people, either configure **custom SMTP** under **Project Settings →
+   Auth → SMTP** (any SMTP provider works), or turn **Confirm email** off under
+   **Authentication → Providers → Email** so accounts can sign in immediately
+   without a confirmation message. Password reset always needs real mail.
+5. **Paste the project's two public values** into the top of the script in
+   `index.html`:
+
+   ```js
+   const CLOUD_DEFAULT = { url: "https://YOUR-PROJECT.supabase.co", key: "YOUR-ANON-KEY" };
+   ```
+
+   Both are under **Project Settings → API**: *Project URL* and the `anon`
+   `public` key. Or leave the file untouched and set the same values from a
+   small `<script>` placed before the app's script:
+
+   ```html
+   <script>window.KATA_SULIT_CLOUD = { url: "https://YOUR-PROJECT.supabase.co", key: "YOUR-ANON-KEY" };</script>
+   ```
+
+   `window.KATA_SULIT_CLOUD` wins when both are present; it is also the seam
+   the tests use to point the page at a stand-in server.
+6. **Reload the page.** *Sign in* now appears in the top bar.
+
+> **Never put the `service_role` key in the page.** It bypasses row-level
+> security. The anon key is meant to be public: it only identifies the project,
+> and RLS is what keeps every account's rows to itself. The function is granted
+> to `authenticated` only and refuses requests without a signed-in user.
+
+Notes that save time:
+
+- Accounts need an **http(s) origin** — the live GitHub Pages site, or a local
+  server. Opening `index.html` from `file://` still looks words up and keeps My
+  list, but the app cannot use accounts there because email links have to come
+  back to a real URL. To check locally, serve the folder with any static server
+  and add that address to Redirect URLs as well.
+- The page stores its own session and refreshes it automatically when the
+  access token is about to expire, so a signed-in reader is not thrown out
+  hourly.
+- Email links are handled before anything else: a recovery link opens the
+  *Choose a new password* dialog with its token stripped from the address bar,
+  a dead or expired link explains what the server said, and a `?code=` link
+  (PKCE) asks you to open the link in the same browser you requested it in.
+  The app uses the implicit flow so links work from any browser.
+
+## Reading it offline, and what is stored on the device
+
+All storage is guarded with `try/catch`, so the app works even when the browser
+refuses to store anything.
 
 | Key | Holds |
 |---|---|
-| `kataSulit.saved` | the words in My list |
+| `kataSulit.saved` | the words in My list (signed out) |
 | `kataSulit.cache` | recent lookups (newest 400, oldest evicted) |
 | `kataSulit.theme` | `light` or `dark` |
+| `kataSulit.session` | the account session — access and refresh tokens, expiry, user id and email |
+| `kataSulit.history` | a snapshot of the account history, so a signed-in page opens with content before the server answers |
+| `kataSulit.outbox` | lookups not yet delivered to the server (newest 200) |
 
 A word in the cache opens from the cache — badge *Cached* — with no request at
-all, so previously looked-up words keep working with the network unplugged.
-Because everything is local, clearing site data for the page also clears the list;
-there is no account and nothing is uploaded anywhere.
+all, so previously looked up words keep working with the network unplugged.
+Signed in, the account's history is the source of truth: the snapshot is only
+a fast first paint, and the list is replaced the moment the database answers.
+Clearing site data for the page removes the local copies, tokens and cache; it
+does not delete rows from the account — remove those with *Remove from
+history*, or in the Supabase dashboard.
 
 ## Keyboard
 
@@ -84,11 +210,19 @@ there is no account and nothing is uploaded anywhere.
 | | |
 |---|---|
 | ![Welcome state](shots/01-light-empty.png) | ![Live lookup](shots/02-light-lookup.png) |
-| **Welcome** — an empty My list, with example queries | **Live lookup** — `arduous`, fetched from the dictionary and MyMemory |
+| **Welcome** — signed out, an empty My list, with example queries | **Live lookup** — `arduous`, fetched from the dictionary and MyMemory |
 | ![My list](shots/03-light-my-list.png) | ![Dark mode](shots/04-dark-lookup.png) |
 | **My list** — saved words, category chips, saved card | **Dark mode** — `procrastinate` |
 | ![Narrow](shots/05-narrow.png) | ![Cached](shots/06-cached.png) |
 | **Narrow window** — the card drops under the list | **Cached** — a word looked up earlier, answered locally |
+| ![Sign in](shots/07-sign-in.png) | ![Account history](shots/08-history.png) |
+| **Sign in** — the account dialog, shown once a project is configured | **Account history** — signed in: the sidebar is the history, newest first, with the Excel button |
+| ![Export toast](shots/09-export-toast.png) | |
+| **Export** — the confirmation after the history downloads as an `.xlsx` | |
+
+The account screenshots are rendered from the real page against a stand-in
+project with sample rows, so they never depend on a live account or a
+connection.
 
 ---
 
@@ -98,26 +232,33 @@ there is no account and nothing is uploaded anywhere.
 node tests/verify.js index.html       # pure logic + file structure
 node tests/audit.js  index.html       # static audit: syntax, CSS, DOM contract, network rules
 node tests/render-test.js index.html  # runs the real script against a stubbed DOM + network
+node tests/cloud-e2e.js               # the full account flow in real Chrome against a mock project
 node tests/live-e2e.js                # real Chrome, real lookup, then reload (needs a connection)
 node tests/capture.js                 # regenerates shots/ (needs Chrome)
+node tests/xlsx-sample.js             # writes tmp/history-sample.xlsx from the export builder
 ```
 
 | Suite | What it proves |
 |---|---|
-| `verify.js` | No word list or sheet data is left in the file; search normalisation, date formatting, HTML tidying, meaning picking, entry composition, highlighting and slugs all behave; one script block, one style block, no remote assets. |
-| `audit.js` | The script parses; CSS braces and custom properties are sound; every `$("#id")` target exists; storage and history calls are guarded; every external link is a known attribution page; all lookups funnel through a single `fetch`; UTF-8 and typography are clean. |
-| `render-test.js` | Boots the real script against a stub DOM/network: empty list, debounce, skeleton, cache hit, save/remove, chips, filter self-healing, sorting, deep links, not-found vs. transport error, offline and coming back online, translator fallback and echo rejection, escaping, copy, a corrupted store, and the 400-entry cache bound (164 checks). |
-| `live-e2e.js` | In headless Chrome: boots with an empty list, performs a *genuine* lookup of `arduous`, saves it, reloads the page in the same profile and checks that the word, its translation, definition, example and category all came back from `localStorage` — and that opening it needs no request. |
-| `capture.js` | Re-renders the six screenshots, and checks the dumped DOM of each shot so a "result" screenshot can never quietly be an error card or a skeleton. |
+| `verify.js` | No word list is left in the file; search normalisation, date formatting, HTML tidying, meaning picking, entry composition, highlighting, slugs, the ZIP/CRC-32 writer and the OOXML parts all behave; one script block, one style block, no remote assets; no Google Sheets links; the auth redirect parser splits tokens, errors and PKCE codes correctly; the Supabase endpoints and query strings are the expected ones. |
+| `audit.js` | The script parses; CSS braces and custom properties are sound; every `$("#id")` target exists; storage calls are guarded; every external link is a known attribution page; all network traffic funnels through a **single** `fetch(` call site; UTF-8 and typography are clean. |
+| `render-test.js` | Boots the real script against a stub DOM/network: empty list, debounce, skeleton, cache hit, save/remove, chips, filter self-healing, sorting, deep links, not-found vs. transport error, offline and back online, translator fallback and echo rejection, escaping, copy, corrupted stores, cache bound, and the whole account flow — sign in, history load, lookup recorded through the RPC, remove with rollback, export, sign out, recovery link, dead link, PKCE link, expired-token refresh, outbox retry. |
+| `cloud-e2e.js` | Serves the real `index.html` from a Node origin that also answers the GoTrue and PostgREST paths, points `window.KATA_SULIT_CLOUD` at it, and drives headless Chrome over the DevTools protocol through the same pages a reader sees: sign in, load history, look a word up (dictionary and translator answered inside the page), remove a word, download the Excel file and inspect its bytes, sign out; then a recovery link, a dead link, a PKCE link and a seeded expired session that refreshes itself. 78 checks. |
+| `live-e2e.js` | In headless Chrome against the real APIs: boots with an empty list, performs a *genuine* lookup of `arduous`, saves it, reloads the page in the same profile and checks that the word, its translation, definition, example and category all came back from `localStorage` — and that opening it needs no request. |
+| `capture.js` | Re-renders the nine screenshots, and checks the dumped DOM of each shot so a "result" screenshot can never quietly be an error card or a skeleton. |
+| `xlsx-sample.js` | Writes `tmp/history-sample.xlsx` with the same builder the download uses, for opening in a spreadsheet app. The generated file has been read back with openpyxl (sheet, filter, frozen pane, styles, UTF-8 values) and converted by LibreOffice. |
 
 `tests/api-shapes.js` and `tests/cors-probe.html` are scratch tools used while
 choosing the endpoints: the first prints what each API returns for a word, the
-second tells you whether a given endpoint allows requests from a `file://` page.
+second tells you whether a given endpoint allows requests from a `file://`
+page.
 
 The browser suites need Chrome at
 `C:\Program Files\Google\Chrome\Application\chrome.exe`; adjust the `CHROME`
-constant at the top of `tests/capture.js` or `tests/live-e2e.js` to suit your
-machine. `render-test.js`, `verify.js` and `audit.js` need nothing but Node.
+constant at the top of `tests/capture.js`, `tests/cloud-e2e.js` or
+`tests/live-e2e.js` to suit your machine. `render-test.js`, `verify.js`,
+`audit.js` and `xlsx-sample.js` need nothing but Node; the browser suites use
+Node 22+'s built-in `fetch` and `WebSocket`. `cloud-e2e.js` is entirely offline.
 
 ## Implementation notes
 
@@ -137,3 +278,25 @@ machine. `render-test.js`, `verify.js` and `audit.js` need nothing but Node.
   though their own display values are set later in the sheet.
 - Everything that reaches the page is escaped (`&`, `<`, `>`, `"`, `'`) before it
   is highlighted or rendered, so dictionary text can never inject markup.
+- **One `fetch(` in the whole file.** Both services go through one small JSON
+  helper (`httpJSON`); the account calls, the history reads and the RPC all go
+  through the same one, adding the `apikey` header, the `Bearer` token and the
+  JSON body. The audit enforces the single call site.
+- **Accounts without the SDK.** GoTrue is spoken to with its plain REST paths —
+  `/auth/v1/signup`, `/auth/v1/token?grant_type=password`, `/auth/v1/token?
+  grant_type=refresh_token`, `/auth/v1/recover`, `PUT /auth/v1/user`,
+  `/auth/v1/logout` — and rows with `/rest/v1/history` and
+  `/rest/v1/rpc/record_lookup`. Every call carries the anon `apikey`; data calls
+  also carry the user's access token, and the database's row-level security
+  decides what that token may touch.
+- **The outbox is the offline guarantee.** A lookup that cannot be recorded is
+  queued in `kataSulit.outbox` and replayed — coalescing repeated lookups of the
+  same word into one call with a `p_times` count — the next time a lookup
+  happens, the page comes back online, or the reader signs in. A removal is sent
+  straight away and rolled back in the list if the database refuses it, so the
+  screen never claims something the database did not do.
+- **The export re-reads before writing.** *Excel* fetches the account's history
+  from the server first, falls back to a message if it cannot be reached, and
+  says *Your history is empty* rather than downloading an empty workbook.
+- **Timestamps** are stored as UTC (`first_seen`, `last_seen`) and formatted in
+  the reader's local time for the file and the detail panel.

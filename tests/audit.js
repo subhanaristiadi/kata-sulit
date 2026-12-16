@@ -68,7 +68,7 @@ ok(/function queueLookup/.test(js) && /function lookupOnline/.test(js), "every q
 // ---------- 5. no built-in word list ----------
 console.log("\n-- no built-in data --");
 ok(!/const RAW\b/.test(html), "no sheet rows in the file");
-ok(!/docs\.google\.com|spreadsheet/i.test(html), "no source-sheet link or text");
+ok(!/docs\.google\.com|spreadsheets\.google/i.test(html), "no source-sheet link");
 ok(!/\bWORDS\b/.test(html), "no WORDS index");
 ok(/const SUGGESTIONS = \["arduous", "procrastinate", "serendipity", "diligent"\]/.test(js),
    "only the 4 example queries are hard-coded");

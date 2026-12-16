@@ -20,12 +20,11 @@ const end = html.indexOf("/* ============ state ============ */");
 if (start < 0 || end < 0) { console.error("EXTRACT FAIL"); process.exit(1); }
 const block = html.slice(start, end);
 
-const api = new Function(block + "\nreturn {escapeHtml,escapeRegExp,highlight,slug,fmtDate,timestamp,titleCase,decodeEntities,tidy,sameWord,netKey,pickMeanings,composeEntry};")();
+const api = new Function(block + "\nreturn {escapeHtml,escapeRegExp,highlight,slug,fmtDate,timestamp,titleCase,decodeEntities,tidy,sameWord,netKey,pickMeanings,composeEntry,readParams,parseAuthRedirect,authMessage,jwtClaims,rowTs,localStamp,fmtStamp,xmlEsc,utf8Bytes,crc32,zipStore,buildXlsx,cloudCfg};")();
 
 console.log("\n— no built-in word list —");
 ok(!/\bRAW\b/.test(html), "no RAW sheet rows in the file");
-ok(!/spreadsheet/i.test(html), "no spreadsheet reference");
-ok(!/docs\.google\.com/.test(html), "no link to the source sheet");
+ok(!/docs\.google\.com|spreadsheets\.google/i.test(html), "no link to a Google Sheet");
 ok(!/id="statWords"|id="statCats"/.test(html), "the '37 words · 5 categories' counters are gone");
 ok(!/berbohong atau berpura-pura|snowflake is ephemeral|pasang sabuk pengaman/.test(html), "no sheet rows embedded");
 ok(!/\bWORDS\b/.test(html) && !/CATEGORIES = \[\.\.\.new Set\(.*sheet/.test(html), "no local word index");
@@ -124,10 +123,146 @@ ok(api.slug("Adjective") === "adjective", "slug Adjective", api.slug("Adjective"
 ok(api.slug("Phrasal Verb") === "phrasal-verb", "slug Phrasal Verb", api.slug("Phrasal Verb"));
 ok(api.slug("Daily Life") === "daily-life", "slug Daily Life", api.slug("Daily Life"));
 
+console.log("\n— account links (pure) —");
+ok(api.cloudCfg() === null, "no cloud config → accounts quietly off");
+const tokHash = "#access_token=AAA.bbb.ccc&refresh_token=rrr&expires_in=3600&type=recovery";
+const rd = api.parseAuthRedirect(tokHash, "");
+ok(rd && rd.kind === "token" && rd.access === "AAA.bbb.ccc" && rd.refresh === "rrr", "recovery hash → tokens", rd);
+ok(rd && rd.type === "recovery" && rd.expires === 3600, "link type and lifetime are read");
+const ere = api.parseAuthRedirect("#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired", "");
+ok(ere && ere.kind === "error" && /invalid or has expired/.test(ere.error), "expired link → error text", ere);
+ok(api.parseAuthRedirect("", "?code=abc123").kind === "code", "a PKCE ?code= is recognised");
+ok(api.parseAuthRedirect("#arduous", "") === null, "a plain #word is not an auth link");
+ok(api.parseAuthRedirect("", "") === null, "empty URL → nothing");
+const amp = api.parseAuthRedirect("#type=signup&access_token=t&refresh_token=r", "");
+ok(amp && amp.kind === "token" && amp.type === "signup", "a signup confirmation link is a token link");
+ok(api.readParams("#a=1&b=two+words&c=x%26y").b === "two words", "query decoding handles + and escapes");
+ok(api.authMessage(0, null).includes("reach the server"), "status 0 → connection message", api.authMessage(0, null));
+ok(api.authMessage(400, { error_code: "invalid_credentials", msg: "Invalid login credentials" }).includes("don't match"),
+   "wrong password → friendly message", api.authMessage(400, { error_code: "invalid_credentials" }));
+ok(api.authMessage(400, { error_code: "email_not_confirmed", msg: "Email not confirmed" }).includes("Confirm your email"),
+   "unconfirmed email → friendly message");
+ok(api.authMessage(422, { error_code: "user_already_exists", msg: "User already registered" }).includes("already has an account"),
+   "existing email → friendly message");
+ok(api.authMessage(422, { error_code: "weak_password", msg: "Password should be at least 6 characters" }).includes("stronger password"),
+   "weak password → friendly message");
+ok(api.authMessage(429, { msg: "Request rate limit reached" }).includes("Too many attempts"), "rate limit → friendly message");
+const claims = api.jwtClaims("x." + Buffer.from(JSON.stringify({ sub: "u-1", email: "a@b.co" })).toString("base64url") + ".y");
+ok(claims && claims.sub === "u-1" && claims.email === "a@b.co", "a JWT payload is readable", claims);
+ok(api.jwtClaims("not-a-jwt") === null, "a non-JWT token is reported as such");
+
+console.log("\n— history rows (pure) —");
+ok(api.rowTs({ lastTs: 1700000000000, last: "2020-01-01T00:00:00Z" }) === 1700000000000, "the last-lookup moment drives the order");
+ok(api.rowTs({ last: "2026-08-02T10:00:00Z" }) === Date.parse("2026-08-02T10:00:00Z"), "an ISO date works too");
+ok(api.rowTs({ added: "2026-08-02" }) === api.timestamp("2026-08-02"), "a saved word falls back to its save date");
+ok(api.rowTs(null) === 0, "no row → 0");
+const iso = "2026-08-02T15:39:00Z";
+const dd = new Date(iso), pad = n => (n < 10 ? "0" : "") + n;
+const wantStamp = dd.getFullYear() + "-" + pad(dd.getMonth() + 1) + "-" + pad(dd.getDate()) + " " + pad(dd.getHours()) + ":" + pad(dd.getMinutes());
+ok(api.localStamp(iso) === wantStamp, "ISO → local YYYY-MM-DD HH:MM", [api.localStamp(iso), wantStamp]);
+ok(api.fmtStamp(iso) === api.fmtDate(wantStamp), "and a readable date on top", api.fmtStamp(iso));
+ok(api.localStamp("") === "", "an empty timestamp stays empty");
+
+console.log("\n— the Excel writer (pure) —");
+ok(api.utf8Bytes("sulit — é").length === 12, "UTF-8 encoding", api.utf8Bytes("sulit — é").length);
+ok(api.crc32(api.utf8Bytes("123456789")) === 0xCBF43926, "crc32 matches the standard check value", api.crc32(api.utf8Bytes("123456789")).toString(16));
+ok(api.xmlEsc('a<b>&"c') === "a&lt;b&gt;&amp;&quot;c", "XML escaping", api.xmlEsc('a<b>&"c'));
+ok(api.xmlEsc("a\u0000b\u001fc") === "abc", "control characters are dropped from XML");
+ok(api.xmlEsc(null) === "" && api.xmlEsc(undefined) === "", "missing values become empty text");
+
+function unzip(buf) {
+  // read the stored (uncompressed) ZIP this app writes, and check every checksum
+  const files = {}, problems = [];
+  let p = 0;
+  while (p + 4 <= buf.length && buf.readUInt32LE(p) === 0x04034b50) {
+    const method = buf.readUInt16LE(p + 8);
+    const crc = buf.readUInt32LE(p + 14);
+    const size = buf.readUInt32LE(p + 18);
+    const nameLen = buf.readUInt16LE(p + 26);
+    const extraLen = buf.readUInt16LE(p + 28);
+    const name = buf.toString("utf8", p + 30, p + 30 + nameLen);
+    const start = p + 30 + nameLen + extraLen;
+    const data = buf.subarray(start, start + size);
+    if (method !== 0) problems.push("method " + method + " for " + name);
+    if (api.crc32(data) !== crc) problems.push("crc mismatch for " + name);
+    files[name] = data;
+    p = start + size;
+  }
+  // central directory + end record
+  const cd = [];
+  let q = p;
+  while (q + 4 <= buf.length && buf.readUInt32LE(q) === 0x02014b50) {
+    const nameLen = buf.readUInt16LE(q + 28);
+    const extraLen = buf.readUInt16LE(q + 30);
+    const commentLen = buf.readUInt16LE(q + 32);
+    const localAt = buf.readUInt32LE(q + 42);
+    cd.push({ name: buf.toString("utf8", q + 46, q + 46 + nameLen), localAt });
+    q += 46 + nameLen + extraLen + commentLen;
+  }
+  const eocdAt = q;
+  const eocd = buf.readUInt32LE(eocdAt) === 0x06054b50;
+  const total = eocd ? buf.readUInt16LE(eocdAt + 10) : -1;
+  const cdSize = eocd ? buf.readUInt32LE(eocdAt + 12) : -1;
+  const cdAt = eocd ? buf.readUInt32LE(eocdAt + 16) : -1;
+  return { files, problems, cd, eocd, total, cdSize, cdAt, cdStart: p, eocdAt, end: q };
+}
+
+const sampleRows = [
+  { key: "serendipity", head: "serendipity", cat: "Noun", tr: "kebetulan yang indah", ex: "Finding it was pure serendipity.", def: "The occurrence of happy events by chance.", phonetic: "/ˌser.ənˈdɪp.ə.ti/", trVia: "MyMemory", times: 3, first: "2026-08-01T02:00:00Z", last: "2026-08-02T09:30:00Z" },
+  { key: "arduous", head: "arduous", cat: "Adjective", tr: "sulit & <berat>", ex: "An arduous climb <steep>.", def: "Needing great effort.", phonetic: "/ˈɑː.dju.əs/", trVia: "Google Translate", times: 1, first: "2026-07-30T22:00:00Z", last: "2026-07-30T22:00:00Z" }
+];
+const xlsx = Buffer.from(api.buildXlsx(sampleRows));
+ok(xlsx.length > 2000, "the workbook is written", xlsx.length);
+const zip = unzip(xlsx);
+ok(zip.problems.length === 0, "every entry is stored with a matching crc32", zip.problems);
+ok(zip.eocd && zip.total === zip.cd.length && zip.cd.length === 6, "central directory + end record agree on 6 entries", [zip.total, zip.cd.length]);
+ok(zip.cdSize === zip.eocdAt - zip.cdAt && zip.cdAt === zip.cdStart, "the directory offsets are consistent", [zip.cdSize, zip.cdAt, zip.cdStart, zip.eocdAt]);
+ok(zip.end === zip.cdAt + zip.cdSize, "the end record follows the directory exactly", [zip.end, zip.cdAt + zip.cdSize]);
+
+const part = name => (zip.files[name] ? zip.files[name].toString("utf8") : "");
+const partNames = Object.keys(zip.files).sort();
+ok(partNames.join("|") === ["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/workbook.xml", "xl/worksheets/sheet1.xml"].sort().join("|"),
+   "the parts an .xlsx needs are all there", partNames);
+ok(/^<\?xml version="1\.0" encoding="UTF-8" standalone="yes"\?>/.test(part("xl/workbook.xml")), "each part is an XML declaration + root");
+ok(part("[Content_Types].xml").includes('/xl/worksheets/sheet1.xml') && part("[Content_Types].xml").includes('spreadsheetml.sheet.main+xml'),
+   "content types name workbook + worksheet");
+ok(part("_rels/.rels").includes('Target="xl/workbook.xml"') && part("xl/_rels/workbook.xml.rels").includes('Target="worksheets/sheet1.xml"')
+   && part("xl/_rels/workbook.xml.rels").includes('Target="styles.xml"'), "both relationship files point at the right parts");
+ok(part("xl/workbook.xml").includes('<sheet name="History" sheetId="1" r:id="rId1"/>'), "one sheet, called History");
+ok(part("xl/styles.xml").includes('rgb="FF4A3FBF"') && part("xl/styles.xml").includes("<b/>"), "header style: bold on the app's accent colour");
+
+const sheet = part("xl/worksheets/sheet1.xml");
+ok(sheet.includes('<dimension ref="A1:I3"/>'), "dimensions cover header + rows", sheet.slice(0, 400));
+ok(sheet.includes('<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'), "the header row is frozen");
+ok(sheet.includes('<autoFilter ref="A1:I3"/>'), "an autofilter covers the table");
+const order = ["<dimension", "<sheetViews>", "<sheetFormatPr", "<cols>", "<sheetData>", "<autoFilter"];
+ok(order.every((t, i) => sheet.indexOf(t) >= 0 && (i === 0 || sheet.indexOf(order[i - 1]) < sheet.indexOf(t))),
+   "elements are in schema order (Excel rejects any other)", order.map(t => sheet.indexOf(t)));
+const headers = [...sheet.matchAll(/<c r="[A-I]1"[^>]*><is><t xml:space="preserve">([^<]*)<\/t><\/is><\/c>/g)].map(m => m[1]);
+ok(headers.join(" | ") === "Word | Category | Indonesian translation | Example sentence | Definition | Pronunciation | Times looked up | First looked up | Last looked up",
+   "the nine headers, in order", headers);
+ok(sheet.includes('<c r="A2" t="inlineStr"><is><t xml:space="preserve">serendipity</t></is></c>'), "newest word is the first data row");
+ok(sheet.indexOf(">serendipity<") < sheet.indexOf(">arduous<"), "rows are ordered newest lookup first");
+ok(sheet.includes("<c r=\"C3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">sulit &amp; &lt;berat&gt;</t></is></c>"), "cell text is XML-escaped");
+ok(sheet.includes("An arduous climb &lt;steep&gt;."), "the example is escaped too");
+ok(sheet.includes('<c r="G2"><v>3</v></c>') && sheet.includes('<c r="G3"><v>1</v></c>'), "times looked up is a real number cell");
+ok(!/<c r="G2"[^>]*t="inlineStr"/.test(sheet), "the number cell is not text");
+ok(sheet.includes("2026-08-02") || sheet.includes("2026-08-0"), "the last-looked-up date is written locally");
+const localLast = api.localStamp(sampleRows[0].last);
+ok(sheet.includes(">" + localLast + "<"), "the last-looked-up stamp is the local date + time", localLast);
+ok(sheet.includes(`<col min="1" max="1" width="22" customWidth="1"/>`) || sheet.includes('<col min="1" max="1" width="22"'), "column widths are set");
+ok(sheet.includes("<row r=\"1\" ht=\"22\" customHeight=\"1\">"), "the header row has a height");
+
+const blanks = unzip(Buffer.from(api.buildXlsx([])));
+const bsheet = blanks.files["xl/worksheets/sheet1.xml"].toString("utf8");
+ok(bsheet.includes('<dimension ref="A1:I1"/>') && !bsheet.includes('<row r="2"'), "an empty list still yields a valid header-only sheet");
+ok(!bsheet.includes("<v>") && bsheet.includes("<t xml:space=\"preserve\">Word</t>"), "and no data rows");
+ok(unzip(Buffer.from(api.buildXlsx(null))).problems.length === 0, "a null argument is tolerated");
+
 console.log("\n— the page itself —");
 const count = (re) => (html.match(re) || []).length;
 ok(count(/<script/g) === 1 && count(/<\/script>/g) === 1, "exactly one script block");
-ok(count(/<style/g) === 1 && count(/<\/style>/g) === 1, "exactly one style block");
+ok(count(/<style[\s>]/g) === 1 && count(/<\/style[\s>]/g) === 1, "exactly one style block");
 ok(!/\bsrc="https?:/i.test(html), "no external asset dependencies (renders offline)");
 ok(!/<link[^>]+href="https?:/i.test(html), "no remote stylesheets");
 ok(html.includes("<title>Kata Sulit Inggris – Indonesia</title>"), "page title kept");
@@ -141,6 +276,25 @@ for (const cat of ["noun", "verb", "adjective", "adverb", "phrase", "vocabulary"
 ok(/id="q"/.test(html) && /id="chips"/.test(html) && /id="list"/.test(html) && /id="detail"/.test(html), "core UI ids present");
 ok(!/id="statWords"/.test(html), "no word-count header stat");
 ok(/Save to my list/.test(html) && /Nothing saved yet/.test(html), "My list hint + save action present");
+
+console.log("\n— accounts + history are wired to Supabase —");
+ok(html.includes('const CLOUD_DEFAULT = { url: "", key: "" };'), "cloud config waits to be filled in (no keys shipped by the generator)");
+ok(/window\.KATA_SULIT_CLOUD/.test(html), "a page-level override exists for tests and self-hosting");
+ok(html.includes("/auth/v1") && html.includes("/signup?redirect_to=") && html.includes("/token?grant_type=password")
+   && html.includes("/recover?redirect_to=") && html.includes('"/user"') && html.includes('"/logout"'),
+   "signup, password login, recovery, password update and logout endpoints are wired");
+ok(html.includes("/rest/v1") && html.includes("/rpc/record_lookup") && html.includes("record_lookup"),
+   "history rows and the record_lookup RPC are wired");
+ok(html.includes("/history?select=") && html.includes("last_seen.desc,word.asc") && html.includes("limit=\" + HISTORY_PAGE"),
+   "history is read newest-lookup-first with paging");
+ok(html.includes("apikey") && html.includes("Bearer "), "the anon key and the user's access token travel as headers");
+ok(!/service_role/.test(html), "no service-role key anywhere in the page");
+ok(/id="authModal"/.test(html) && /id="authBtn"/.test(html) && /id="signOutBtn"/.test(html) && /id="authEmail"/.test(html)
+   && /id="authPass"/.test(html) && /id="authPass2"/.test(html) && /id="forgotBtn"/.test(html), "sign in / sign up / reset dialog present");
+ok(/id="xlsxBtn"/.test(html) && /kata-sulit-history-/.test(html) && /\.xlsx/.test(html), "Download Excel button present");
+const fetches = (html.match(/(?<!function )\bfetch\(/g) || []).length;
+ok(fetches === 1, "exactly one fetch() call site in the whole page", fetches);
+ok((html.match(/<script/g) || []).length === 1, "still a single self-contained page");
 
 console.log(fail === 0 ? "\nALL CHECKS PASSED\n" : `\n${fail} CHECK(S) FAILED\n`);
 process.exit(fail === 0 ? 0 : 1);

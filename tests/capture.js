@@ -49,6 +49,56 @@ const SAVED = [
   w("serendipity", "serendipity", "Noun", "kebetulan yang menyenangkan", "", "An unplanned fortunate discovery.", [])
 ].map((s, i) => Object.assign(s, { added: "2026-12-" + String(10 + i * 2).padStart(2, "0") }));
 
+/* the account shots: a signed-in reader whose history the page reads from a
+   stubbed project, so the picture never depends on the network or a real
+   Supabase project */
+const SHOT_USER = { id: "user-shot", email: "reader@example.com" };
+const SHOT_ROWS = [
+  { key: "serendipity", head: "serendipity", cat: "Noun", tr: "kebetulan yang menyenangkan",
+    ex: "Finding it was pure serendipity.", def: "An unplanned fortunate discovery.",
+    phonetic: "/ˌser.ənˈdɪp.ə.ti/", trVia: "MyMemory", times: 4,
+    first: "2026-12-02T03:10:00Z", last: "2026-12-15T21:40:00Z",
+    lastTs: Date.parse("2026-12-15T21:40:00Z"), added: "2026-12-02T03:10:00Z" },
+  { key: "arduous", head: "arduous", cat: "Adjective", tr: "sulit",
+    ex: "An arduous climb.", def: "Needing great effort.",
+    phonetic: "/ˈɑː.dju.əs/", trVia: "MyMemory", times: 2,
+    first: "2026-12-05T06:00:00Z", last: "2026-12-14T10:20:00Z",
+    lastTs: Date.parse("2026-12-14T10:20:00Z"), added: "2026-12-05T06:00:00Z" },
+  { key: "diligent", head: "diligent", cat: "Adjective", tr: "rajin",
+    ex: "A diligent worker.", def: "Showing care in work.",
+    phonetic: "/ˈdɪl.ɪ.dʒənt/", trVia: "Google Translate", times: 1,
+    first: "2026-12-09T01:05:00Z", last: "2026-12-09T01:05:00Z",
+    lastTs: Date.parse("2026-12-09T01:05:00Z"), added: "2026-12-09T01:05:00Z" },
+  { key: "procrastinate", head: "procrastinate", cat: "Verb", tr: "menunda-nunda",
+    ex: "He procrastinated until the last minute.", def: "To put off doing something.",
+    phonetic: "/prəˈkræs.tɪ.neɪt/", trVia: "MyMemory", times: 7,
+    first: "2026-12-01T09:00:00Z", last: "2026-12-16T00:30:00Z",
+    lastTs: Date.parse("2026-12-16T00:30:00Z"), added: "2026-12-01T09:00:00Z" }
+];
+const SHOT_SESSION = { access_token: "shot-access", refresh_token: "shot-refresh", expires_at: 4102444800, user: SHOT_USER };
+const SHOT_SNAPSHOT = { uid: SHOT_USER.id, rows: SHOT_ROWS, at: Date.parse("2026-12-16T00:31:00Z") };
+
+/* the same history as PostgREST would send it */
+const SHOT_SERVER_ROWS = SHOT_ROWS.map(r => ({
+  word: r.key, head: r.head, category: r.cat, translation: r.tr, example: r.ex,
+  definition: r.def, phonetic: r.phonetic, translator: r.trVia, times: r.times,
+  first_seen: r.first, last_seen: r.last
+}));
+
+const cloudStub = `<script>
+(function () {
+  window.KATA_SULIT_CLOUD = { url: "https://cloud.example", key: "anon-key-for-shots" };
+  var rows = ${JSON.stringify(SHOT_SERVER_ROWS)};
+  window.fetch = function (u) {
+    var url = String(u);
+    if (url.indexOf("/rest/v1/history") >= 0) {
+      return Promise.resolve(new Response(JSON.stringify(rows), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }
+    return Promise.resolve(new Response(null, { status: 204 }));
+  };
+})();
+</script>`;
+
 const seedScript = pairs =>
   `<script>try{` +
   pairs.map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)},${JSON.stringify(JSON.stringify(v))});`).join("") +
@@ -106,6 +156,42 @@ const shots = [
     boot: `applyTheme("light");loadWord("diligent");`,
     expect: [/Cached/, /rajin/, /id="saveBtn"/],
     reject: [/class="notice"/]
+  },
+  {
+    // the account dialog: only offered once a project is configured
+    name: "07-sign-in",
+    width: 1440, height: 900, budget: 4000,
+    pre: `<script>window.KATA_SULIT_CLOUD = { url: "https://cloud.example", key: "anon-key-for-shots" };</script>`,
+    boot: `applyTheme("light");document.querySelector("#authBtn").click();`,
+    region: "modal",
+    expect: [/Kata Sulit account/, /id="authTitle">Sign in/, /Create account/, /type="email"/, /Forgot password\?/, /Looking words up needs no account/]
+  },
+  {
+    // signed in: the sidebar is the account history and the Excel button is there
+    name: "08-history",
+    width: 1440, height: 900, budget: 8000,
+    pre: cloudStub,
+    seed: [["kataSulit.session", SHOT_SESSION], ["kataSulit.history", SHOT_SNAPSHOT]],
+    boot: `applyTheme("light");setTimeout(function () {
+      var b = document.querySelector('#list button.row[data-key="serendipity"]');
+      if (b) b.click();
+    }, 800);`,
+    region: "app",
+    expect: [/reader@example\.com/, /4 in history/, /id="xlsxBtn"/, /serendipity/, /kebetulan yang menyenangkan/]
+  },
+  {
+    // and the toast that confirms a downloaded workbook
+    name: "09-export-toast",
+    width: 1440, height: 900, budget: 3600,
+    pre: cloudStub,
+    seed: [["kataSulit.session", SHOT_SESSION], ["kataSulit.history", SHOT_SNAPSHOT]],
+    boot: `applyTheme("light");setTimeout(function () {
+      document.querySelector("#xlsxBtn").click();
+    }, 500);`,
+    region: "toast",
+    // the toast hides itself after 4.2 s, so the budget above stops short of that
+    expect: [/^<div class="toast" id="toast" role="status" aria-live="polite">/,
+             /Saved 4 words to kata-sulit-history-\d{4}-\d{2}-\d{2}\.xlsx\./]
   }
 ];
 
@@ -159,17 +245,27 @@ function dumpDom(variant, width, height, budget, outFile) {
 
 /* --dump-dom serializes the inline <script> as well, and that source contains
    the very strings a broken shot would show ("class=notice", "Looking up
-   online"). Only the rendered layout region may be judged. */
-function renderedRegion(dom) {
-  const from = dom.indexOf('<div class="layout">');
-  const to = dom.indexOf('<footer class="foot"');
+   online"). Only the rendered region may be judged; the dialog and the toast
+   live outside the layout, so they get their own markers. */
+const REGIONS = {
+  layout: ['<div class="layout">', '<footer class="foot"'],
+  app: ['<div class="app">', '<div class="modal" id="authModal"'],
+  modal: ['<div class="modal" id="authModal"', '<script>'],
+  toast: ['<div class="toast" id="toast"', '<script>']
+};
+function renderedRegion(dom, region) {
+  const m = REGIONS[region || "layout"] || REGIONS.layout;
+  const from = dom.indexOf(m[0]);
+  const to = from >= 0 && m[1] ? dom.indexOf(m[1], from) : -1;
   return from >= 0 ? dom.slice(from, to > from ? to : undefined) : dom;
 }
 
 const results = [];
 for (const s of shots) {
   const variant = path.join(tmp, s.name + ".html");
-  let page = s.seed ? source.replace("</head>", seedScript(s.seed) + "\n</head>") : source;
+  let page = source;
+  if (s.seed) page = page.replace("</head>", seedScript(s.seed) + "\n</head>");
+  if (s.pre) page = page.replace("</head>", s.pre + "\n</head>");
   page = page.replace("</body>", `<script>${s.boot}</script>\n</body>`);
   fs.writeFileSync(variant, page, "utf8");
 
@@ -191,7 +287,7 @@ for (const s of shots) {
 
   if (size > 5000 && (s.expect || s.reject || s.expectDoc)) {
     const dom = dumpDom(variant, s.width, s.height, s.budget, path.join(tmp, s.name + ".dom"));
-    const ui = renderedRegion(dom);
+    const ui = renderedRegion(dom, s.region);
     if (!dom) problems.push("dom dump empty");
     else if (ui === dom) problems.push("could not isolate the layout");
     for (const re of s.expect || []) if (!re.test(ui)) problems.push("missing " + re);

@@ -467,6 +467,76 @@ html[data-theme="dark"] .btn.primary:hover{color:#14121a}
 .btn.ok{background:#0f7a5a;border-color:#0f7a5a;color:#fff}
 html[data-theme="dark"] .btn.ok{background:#5ecfa8;border-color:#5ecfa8;color:#0b211a}
 
+/* ============ account ============ */
+.acct{
+  display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 13px;
+  border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);
+  font-size:12.5px;font-weight:600;color:var(--ink-2);box-shadow:var(--shadow-sm);
+  transition:background .16s,color .16s,border-color .16s;white-space:nowrap;
+}
+.acct:hover{background:var(--sunken);color:var(--ink);border-color:var(--line-2)}
+.who{
+  display:inline-block;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:12px;color:var(--ink-3);
+}
+@media (max-width:700px){.who{display:none}}
+.head-acts{display:inline-flex;align-items:center;gap:2px}
+.sort-btn.also{color:var(--accent-ink)}
+.sort-btn.also:hover{background:var(--accent-wash);color:var(--accent-ink)}
+.sort-btn[disabled]{opacity:.5;pointer-events:none}
+
+/* ============ account dialog ============ */
+.modal{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:rgba(20,17,14,.5)}
+.modal-card{
+  position:relative;width:min(400px,100%);max-height:calc(100vh - 40px);overflow:auto;
+  background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
+  box-shadow:var(--shadow-md);padding:24px 24px 18px;color:var(--ink);
+  animation:rise .22s cubic-bezier(.22,.68,.32,1);
+}
+@media (prefers-reduced-motion:reduce){.modal-card{animation:none}}
+.modal-card h2{
+  margin:5px 0 14px;font-family:Georgia,"Iowan Old Style","Times New Roman",serif;
+  font-size:1.5rem;font-weight:600;letter-spacing:-.01em;line-height:1.15;
+}
+.modal-x{position:absolute;top:14px;right:14px;width:32px;height:32px}
+.modal .eyebrow{margin-bottom:0}
+.tabs{display:flex;gap:18px;margin:0 0 16px;border-bottom:1px solid var(--line)}
+.tabs button{
+  padding:8px 0;margin-bottom:-1px;border-bottom:2px solid transparent;
+  font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);
+  transition:color .15s,border-color .15s;
+}
+.tabs button:hover{color:var(--ink)}
+.tabs button.on{color:var(--accent-ink);border-color:var(--accent)}
+.fld{display:block;margin-bottom:12px}
+.fld>span{display:block;margin-bottom:5px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.fld input{
+  width:100%;padding:10px 12px;font-size:14px;color:var(--ink);
+  background:var(--sunken);border:1px solid var(--line);border-radius:var(--r-sm);outline:none;
+  transition:border-color .15s,box-shadow .15s,background .15s;
+}
+.fld input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-wash);background:var(--panel)}
+.fld input::placeholder{color:var(--ink-3)}
+.form-msg{min-height:20px;margin:2px 0 12px;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+.form-msg.err{color:#b3261e}
+.form-msg.ok{color:#0f7a5a}
+html[data-theme="dark"] .form-msg.err{color:#ffb4a9}
+html[data-theme="dark"] .form-msg.ok{color:#7fe0bd}
+.btn.wide{width:100%;justify-content:center;padding:10px 14px;font-size:13px}
+.btn[disabled]{opacity:.55;pointer-events:none}
+.modal-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;font-size:12px;color:var(--ink-3)}
+.link{font:inherit;color:var(--accent-ink);text-decoration:underline;text-underline-offset:2px}
+.link:hover{color:var(--accent)}
+
+/* ============ toast ============ */
+.toast{
+  position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:60;
+  max-width:min(460px,calc(100% - 32px));padding:10px 18px;border-radius:14px;
+  background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;text-align:center;
+  box-shadow:var(--shadow-md);
+}
+html[data-theme="dark"] .toast{background:var(--panel);color:var(--ink);border:1px solid var(--line-2)}
+
 /* ============ footer ============ */
 .foot{
   margin-top:40px;padding-top:18px;
@@ -495,6 +565,9 @@ html[data-theme="dark"] .btn.ok{background:#5ecfa8;border-color:#5ecfa8;color:#0
       <p>Any English word &middot; looked up online &middot; translation, example, and category</p>
     </div>
     <div class="tools">
+      <span class="who" id="whoami" hidden></span>
+      <button class="acct" id="authBtn" type="button" hidden>Sign in</button>
+      <button class="acct" id="signOutBtn" type="button" hidden>Sign out</button>
       <button class="icon-btn" id="randBtn" title="Open a random saved word" aria-label="Open a random saved word" hidden>
         <svg viewBox="0 0 24 24"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
       </button>
@@ -519,10 +592,16 @@ html[data-theme="dark"] .btn.ok{background:#5ecfa8;border-color:#5ecfa8;color:#0
 
       <div class="list-head" id="listHead" hidden>
         <span id="count">0 saved</span>
-        <button class="sort-btn" id="sortBtn" title="Change sort order">
-          <span id="sortLabel">A–Z</span>
-          <svg viewBox="0 0 24 24"><path d="M7 4v16M7 4 4 7M7 4l3 3"/><path d="M17 20V4M17 20l3-3M17 20l-3-3"/></svg>
-        </button>
+        <span class="head-acts">
+          <button class="sort-btn also" id="xlsxBtn" type="button" title="Download my whole history as an Excel file" hidden>
+            <svg viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/></svg>
+            <span>Excel</span>
+          </button>
+          <button class="sort-btn" id="sortBtn" title="Change sort order">
+            <span id="sortLabel">A–Z</span>
+            <svg viewBox="0 0 24 24"><path d="M7 4v16M7 4 4 7M7 4l3 3"/><path d="M17 20V4M17 20l3-3M17 20l-3-3"/></svg>
+          </button>
+        </span>
       </div>
 
       <div class="list" id="list" role="listbox" aria-label="Words I saved"></div>
@@ -540,6 +619,41 @@ html[data-theme="dark"] .btn.ok{background:#5ecfa8;border-color:#5ecfa8;color:#0
     </span>
   </footer>
 </div>
+
+<div class="modal" id="authModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <button class="icon-btn modal-x" id="authClose" type="button" aria-label="Close">
+      <svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="eyebrow">Kata Sulit account</div>
+    <h2 id="authTitle">Sign in</h2>
+    <div class="tabs" id="authTabs" role="tablist">
+      <button type="button" id="tabIn" class="on" role="tab">Sign in</button>
+      <button type="button" id="tabUp" role="tab">Create account</button>
+    </div>
+    <form id="authForm" novalidate>
+      <label class="fld"><span>Email</span>
+        <input id="authEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com" spellcheck="false">
+      </label>
+      <label class="fld" id="passRow"><span>Password</span>
+        <input id="authPass" type="password" autocomplete="current-password" placeholder="At least 6 characters">
+      </label>
+      <label class="fld" id="pass2Row" hidden><span>New password</span>
+        <input id="authPass2" type="password" autocomplete="new-password" placeholder="Repeat the new password">
+      </label>
+      <p class="form-msg" id="authMsg" role="status" aria-live="polite"></p>
+      <button class="btn primary wide" id="authSubmit" type="submit">Sign in</button>
+    </form>
+    <div class="modal-foot">
+      <span>
+        <button class="link" id="forgotBtn" type="button">Forgot password?</button>
+        <button class="link" id="backBtn" type="button" hidden>Back to sign in</button>
+      </span>
+      <span>Looking words up needs no account</span>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script>
 "use strict";
@@ -592,6 +706,304 @@ function highlight(text, head) {
 
 function today() { return new Date().toISOString().slice(0, 10); }
 
+/* ============ accounts: cloud config + links from emails ============ */
+/* A Supabase project answers two questions: where it lives, and which public
+   key identifies it. Both are safe to ship in a page — row-level security is
+   what keeps one reader's history away from another's. Leave them empty and
+   the app runs without accounts, exactly as before (My list stays local). */
+const CLOUD_DEFAULT = { url: "", key: "" };
+function cloudCfg() {
+  const ext = (typeof window !== "undefined" && window.KATA_SULIT_CLOUD) || {};
+  const url = String(ext.url || CLOUD_DEFAULT.url || "").trim().replace(/\/+$/, "");
+  const key = String(ext.key || CLOUD_DEFAULT.key || "").trim();
+  return url && key ? { url: url, key: key } : null;
+}
+
+/* "a=1&b=2" (from a hash or a query) → plain object */
+function readParams(str) {
+  const out = {};
+  String(str || "").replace(/^[#?]/, "").split("&").forEach(pair => {
+    if (!pair) return;
+    const at = pair.indexOf("=");
+    const k = at < 0 ? pair : pair.slice(0, at);
+    const v = at < 0 ? "" : pair.slice(at + 1);
+    try {
+      out[decodeURIComponent(k.replace(/\+/g, " "))] = decodeURIComponent(v.replace(/\+/g, " "));
+    } catch (e) { /* a malformed escape is simply skipped */ }
+  });
+  return out;
+}
+
+/* What an auth email link carries back. Implicit-flow tokens live in the hash
+   (#access_token=...&refresh_token=...&type=recovery); an error may sit in the
+   hash or in the query, and a PKCE link arrives as ?code=... instead. */
+function parseAuthRedirect(hash, search) {
+  const h = readParams(hash), q = readParams(search);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const pick = k => (has(h, k) ? h[k] : has(q, k) ? q[k] : "");
+  const describe = s => String(s || "").replace(/_/g, " ").trim();
+  const error = pick("error_description") || pick("error");
+  const access = pick("access_token");
+  if (error) return { kind: "error", error: describe(error), code: describe(pick("error_code") || pick("code")) };
+  if (access) {
+    return {
+      kind: "token",
+      access: access,
+      refresh: pick("refresh_token"),
+      expires: Number(pick("expires_in")) || 0,
+      type: pick("type")
+    };
+  }
+  if (q.code) return { kind: "code", code: q.code };
+  return null;
+}
+
+/* A readable sentence for whatever the auth server complained about. */
+function authMessage(status, data) {
+  const d = data && typeof data === "object" ? data : {};
+  const code = String(d.error_code || d.code || d.error || "").toLowerCase();
+  const raw = String(d.msg || d.error_description || d.message || "").toLowerCase();
+  const said = code + " " + raw;
+  if (!status) return "Can't reach the server. Check your connection and try again.";
+  if (status === 429 || /rate|too many/.test(said)) return "Too many attempts — wait a minute and try again.";
+  if (/invalid_credentials|invalid_grant|invalid login/.test(said)) return "That email and password don't match an account.";
+  if (/email_not_confirmed|not confirmed/.test(said)) return "Confirm your email first — open the link we sent you, then sign in.";
+  if (/user_already_exists|email_exists|already registered|already been registered/.test(said)) return "That email already has an account — sign in instead.";
+  if (/weak_password|password should be|password is too short/.test(said)) return "Use a stronger password: at least 6 characters.";
+  if (/otp_expired|expired/.test(said)) return "That link has expired — request a new one.";
+  if (/access_denied|unauthorized/.test(code)) return "That link is no longer valid — request a new one.";
+  if (/signup_disabled|signups not allowed|signup is disabled/.test(said)) return "New accounts are switched off for this site.";
+  if (/email_address_invalid|invalid_email|unable to validate email/.test(said)) return "That email address doesn't look valid.";
+  if (/validation|password/.test(code) && /password/.test(raw)) return "Use a stronger password: at least 6 characters.";
+  return "Something went wrong. Try again in a moment.";
+}
+
+/* the payload of a JWT access token (used when a session arrives without a
+   user object) — no signature check is needed for reading one's own id */
+function jwtClaims(token) {
+  try {
+    const part = String(token || "").split(".")[1];
+    if (!part) return null;
+    let b64 = part.replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4) b64 += "=";
+    let bin;
+    if (typeof atob === "function") bin = atob(b64);
+    else if (typeof Buffer === "function") bin = Buffer.from(b64, "base64").toString("binary");
+    else return null;
+    const json = decodeURIComponent(Array.prototype.map.call(bin, c => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2)).join(""));
+    const c = JSON.parse(json);
+    return c && typeof c === "object" ? c : null;
+  } catch (e) { return null; }
+}
+
+/* the moment a list row belongs to: last lookup in history, save date signed out */
+function rowTs(r) {
+  if (!r) return 0;
+  if (typeof r.lastTs === "number" && r.lastTs) return r.lastTs;
+  if (r.last) { const t = Date.parse(r.last); if (t) return t; }
+  return timestamp(r.added || "");
+}
+
+/* ISO timestamp → "YYYY-MM-DD HH:MM" in the reader's own time zone */
+function localStamp(iso) {
+  const t = typeof iso === "number" ? iso : Date.parse(iso);
+  if (!t) return "";
+  const d = new Date(t), p = n => (n < 10 ? "0" : "") + n;
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function fmtStamp(iso) {
+  const s = localStamp(iso);
+  return s ? fmtDate(s) : "";
+}
+
+/* ============ Excel (.xlsx) writer ============ */
+/* An .xlsx is a ZIP of XML parts. The sheet uses inline strings (no shared
+   string table) and the ZIP is stored, not deflated — so the whole writer is
+   a CRC, a few headers, and the XML below. Excel, LibreOffice and Sheets all
+   open it. */
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const XLSX_HEADERS = [
+  "Word", "Category", "Indonesian translation", "Example sentence", "Definition",
+  "Pronunciation", "Times looked up", "First looked up", "Last looked up"
+];
+const XLSX_WIDTHS = [22, 14, 32, 56, 56, 16, 10, 16, 16];
+
+function xmlEsc(s) {
+  return String(s == null ? "" : s)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function utf8Bytes(s) {
+  return new TextEncoder().encode(String(s));
+}
+
+let _crcTable = null;
+function crc32(bytes) {
+  if (!_crcTable) {
+    _crcTable = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      _crcTable[n] = c >>> 0;
+    }
+  }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = _crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+
+/* files: [{ name, data: Uint8Array }] → one stored (uncompressed) ZIP */
+function zipStore(files) {
+  const u16 = v => [v & 255, (v >>> 8) & 255];
+  const u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  const parts = [];
+  let offset = 0;
+  const put = chunk => {
+    const b = chunk instanceof Uint8Array ? chunk : Uint8Array.from(chunk);
+    parts.push(b);
+    offset += b.length;
+  };
+  const now = new Date();
+  const dTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+  const dDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+  const central = [];
+
+  for (const f of files) {
+    const name = utf8Bytes(f.name);
+    const data = f.data;
+    const crc = crc32(data);
+    central.push({ name: name, crc: crc, size: data.length, at: offset });
+    put([].concat(
+      [0x50, 0x4b, 0x03, 0x04], u16(20), u16(0x0800), u16(0), u16(dTime), u16(dDate),
+      u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0)
+    ));
+    put(name);
+    put(data);
+  }
+  const cdStart = offset;
+  for (const c of central) {
+    put([].concat(
+      [0x50, 0x4b, 0x01, 0x02], u16(20), u16(20), u16(0x0800), u16(0), u16(dTime), u16(dDate),
+      u32(c.crc), u32(c.size), u32(c.size), u16(c.name.length),
+      u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.at)
+    ));
+    put(c.name);
+  }
+  const cdSize = offset - cdStart;
+  put([].concat(
+    [0x50, 0x4b, 0x05, 0x06], u16(0), u16(0), u16(central.length), u16(central.length),
+    u32(cdSize), u32(cdStart), u16(0)
+  ));
+
+  const out = new Uint8Array(offset);
+  let p = 0;
+  for (const part of parts) { out.set(part, p); p += part.length; }
+  return out;
+}
+
+function xlsxCell(ref, value, style, numeric) {
+  const s = style ? ` s="${style}"` : "";
+  if (numeric) return `<c r="${ref}"${s}><v>${Number(value) || 0}</v></c>`;
+  return `<c r="${ref}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(value)}</t></is></c>`;
+}
+
+/* rows: history rows ({head,cat,tr,ex,def,phonetic,times,first,last}) → .xlsx bytes */
+function buildXlsx(rows) {
+  const list = (Array.isArray(rows) ? rows : []).slice().sort((a, b) =>
+    (rowTs(b) - rowTs(a)) || String(a.head || a.key || "").localeCompare(String(b.head || b.key || "")));
+  const cols = "ABCDEFGHI";
+  const lastCol = cols[8] + Math.max(1, list.length + 1);
+
+  const header = XLSX_HEADERS.map((h, i) => xlsxCell(cols[i] + "1", h, 1, false)).join("");
+  const body = list.map((r, n) => {
+    const row = n + 2;
+    const vals = [
+      r.head || r.key || "",
+      r.cat || "",
+      r.tr || "",
+      r.ex || "",
+      r.def || "",
+      r.phonetic || "",
+      r.times || 1,
+      localStamp(r.first || r.added || r.last || ""),
+      localStamp(r.last || r.added || "")
+    ];
+    return `<row r="${row}">` + vals.map((v, i) => xlsxCell(cols[i] + row, v, 0, i === 6)).join("") + `</row>`;
+  }).join("");
+
+  const sheet =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<dimension ref="A1:I${Math.max(1, list.length + 1)}"/>` +
+    `<sheetViews><sheetView workbookViewId="0">` +
+    `<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>` +
+    `</sheetView></sheetViews>` +
+    `<sheetFormatPr defaultRowHeight="15"/>` +
+    `<cols>` + XLSX_WIDTHS.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") + `</cols>` +
+    `<sheetData>` +
+    `<row r="1" ht="22" customHeight="1">${header}</row>` +
+    body +
+    `</sheetData>` +
+    `<autoFilter ref="A1:${lastCol}"/>` +
+    `</worksheet>`;
+
+  const stylesheet =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+    `<fonts count="2">` +
+    `<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>` +
+    `<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/><family val="2"/></font>` +
+    `</fonts>` +
+    `<fills count="3">` +
+    `<fill><patternFill patternType="none"/></fill>` +
+    `<fill><patternFill patternType="gray125"/></fill>` +
+    `<fill><patternFill patternType="solid"><fgColor rgb="FF4A3FBF"/><bgColor indexed="64"/></patternFill></fill>` +
+    `</fills>` +
+    `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+    `<cellXfs count="2">` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+    `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>` +
+    `</cellXfs>` +
+    `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
+    `</styleSheet>`;
+
+  const workbook =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+    `<sheets><sheet name="History" sheetId="1" r:id="rId1"/></sheets>` +
+    `</workbook>`;
+  const wbRels =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
+    `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` +
+    `</Relationships>`;
+  const rootRels =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+    `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+    `</Relationships>`;
+  const contentTypes =
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+    `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+    `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+    `<Default Extension="xml" ContentType="application/xml"/>` +
+    `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+    `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
+    `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>` +
+    `</Types>`;
+
+  return zipStore([
+    { name: "[Content_Types].xml", data: utf8Bytes(contentTypes) },
+    { name: "_rels/.rels", data: utf8Bytes(rootRels) },
+    { name: "xl/workbook.xml", data: utf8Bytes(workbook) },
+    { name: "xl/_rels/workbook.xml.rels", data: utf8Bytes(wbRels) },
+    { name: "xl/styles.xml", data: utf8Bytes(stylesheet) },
+    { name: "xl/worksheets/sheet1.xml", data: utf8Bytes(sheet) }
+  ]);
+}
+
 /* ============ storage (guarded: file:// + private mode safe) ============ */
 const CACHE_KEY = "kataSulit.cache";
 const SAVED_KEY = "kataSulit.saved";
@@ -631,18 +1043,36 @@ function tidy(s) {
   return decodeEntities(s == null ? "" : s).replace(/\s+/g, " ").trim();
 }
 
-async function getJSON(url, ms = 9000) {
+/* every request in the app goes through here: plain fetch, JSON in and out,
+   a body and extra headers for the account calls, and the outcome reported as
+   { status, ok, data, text } so callers can read whatever a server said */
+async function httpJSON(url, opts) {
+  const o = opts || {};
   let ctl = null;
   try { if (typeof AbortController === "function") ctl = new AbortController(); } catch {}
-  const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch {} }, ms) : null;
+  const timer = ctl ? setTimeout(() => { try { ctl.abort(); } catch {} }, o.ms || 9000) : null;
   try {
-    const res = await fetch(url, ctl ? { signal: ctl.signal, headers: { Accept: "application/json" } } : {});
-    if (res.status === 404) return { notFound: true };
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    return { data: await res.json() };
+    const init = { method: o.method || "GET", headers: o.headers || { Accept: "application/json" } };
+    if (o.body !== undefined) init.body = typeof o.body === "string" ? o.body : JSON.stringify(o.body);
+    if (ctl) init.signal = ctl.signal;
+    const res = await fetch(url, init);
+    let text = "";
+    try {
+      text = typeof res.text === "function" ? await res.text() : JSON.stringify(await res.json());
+    } catch (e) { text = ""; }
+    let data = null;
+    if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
+    return { status: Number(res.status) || 200, ok: !!res.ok, data: data, text: text };
   } finally {
     if (timer) clearTimeout(timer);
   }
+}
+
+async function getJSON(url, ms = 9000) {
+  const r = await httpJSON(url, { headers: { Accept: "application/json" }, ms: ms });
+  if (r.status === 404) return { notFound: true };
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return { data: r.data };
 }
 
 /* one meaning per part of speech, preferring meanings that carry an example */
@@ -781,6 +1211,7 @@ async function lookupOnline(raw) {
   if (cached) {
     state.net = { status: "ok", word: key, entry: cached, cached: true };
     writeHash(key);
+    recordLookupToHistory(cached);
     renderList(); renderDetail();
     return;
   }
@@ -819,6 +1250,7 @@ async function lookupOnline(raw) {
     const entry = composeEntry(key, dict, tr);
     cachePut(key, entry);
     state.net = { status: "ok", word: key, entry };
+    recordLookupToHistory(entry);
     renderList(); renderDetail();
   } catch (err) {
     if (seq !== netSeq) return;
@@ -836,6 +1268,571 @@ const state = {
   net: null         // { status, word, entry, error } — the current lookup
 };
 
+/* ============ account + history (Supabase REST, no SDK) ============ */
+const SESSION_KEY = "kataSulit.session";
+const HISTORY_KEY = "kataSulit.history";
+const OUTBOX_KEY = "kataSulit.outbox";
+const HISTORY_PAGE = 1000;
+const HISTORY_SELECT = "word,head,category,translation,example,definition,phonetic,translator,times,first_seen,last_seen";
+/* where a link in an auth email should send the reader back to */
+const PAGE_URL = String((typeof location !== "undefined" && location.href) || "").split("#")[0].split("?")[0];
+
+let SESSION = loadSession();   // { access_token, refresh_token, expires_at, user: { id, email } }
+let HISTORY = [];              // the signed-in account's rows, newest lookup first
+let HISTORY_ERR = false;       // the last refresh could not reach the server
+let ROWS = [];                 // what the sidebar lists: HISTORY signed in, SAVED signed out
+let LIST_MODE = "saved";       // "saved" | "history"
+let AUTH_MODE = "";            // "" (closed) | "in" | "up" | "forgot" | "reset"
+let AUTH_BUSY = false;
+let REFRESHING = null;         // the token refresh in flight, shared by its callers
+let historyBusy = false, flushing = false, toastTimer = null;
+
+/* ---------- the session kept on this device ---------- */
+function sessionFrom(d) {
+  if (!d || typeof d !== "object" || !d.access_token) return null;
+  const claims = jwtClaims(d.access_token) || {};
+  const u = d.user && typeof d.user === "object" ? d.user : {};
+  const id = u.id || claims.sub || "";
+  if (!id) return null;
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    access_token: String(d.access_token),
+    refresh_token: String(d.refresh_token || ""),
+    expires_at: Number(d.expires_at) || (now + (Number(d.expires_in) || 3600)),
+    user: { id: String(id), email: String(u.email || claims.email || "") }
+  };
+}
+function loadSession() {
+  const s = loadJSON(SESSION_KEY, null);
+  return s && s.access_token && s.user && s.user.id ? s : null;
+}
+function saveSession(s) {
+  SESSION = s || null;
+  saveJSON(SESSION_KEY, s || null);
+}
+function jwtEmail(token) {
+  const c = jwtClaims(token);
+  return c && c.email ? String(c.email) : "";
+}
+
+/* ---------- the two endpoints: GoTrue for accounts, PostgREST for rows ---------- */
+async function authCall(path, method, body, token, ms) {
+  const cfg = cloudCfg();
+  if (!cfg) return { status: 0, ok: false, data: null, text: "" };
+  const headers = { apikey: cfg.key, "Content-Type": "application/json", Accept: "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  try {
+    return await httpJSON(cfg.url + "/auth/v1" + path, { method: method || "POST", body: body, headers: headers, ms: ms || 12000 });
+  } catch (e) {
+    return { status: 0, ok: false, data: null, text: "", error: e };
+  }
+}
+async function restCall(path, opts, token, ms) {
+  const cfg = cloudCfg();
+  if (!cfg) return { status: 0, ok: false, data: null, text: "" };
+  const o = opts || {};
+  const headers = Object.assign(
+    { apikey: cfg.key, Accept: "application/json", "Content-Type": "application/json" },
+    o.headers || {},
+    token ? { Authorization: "Bearer " + token } : {}
+  );
+  try {
+    return await httpJSON(cfg.url + "/rest/v1" + path, { method: o.method || "GET", body: o.body, headers: headers, ms: ms || 12000 });
+  } catch (e) {
+    return { status: 0, ok: false, data: null, text: "", error: e };
+  }
+}
+
+/* A fresh access token, refreshing it first when the old one is about to
+   run out. Resolves null when there is no usable session any more. */
+function freshToken() {
+  if (!SESSION || !cloudCfg()) return Promise.resolve(null);
+  const now = Math.floor(Date.now() / 1000);
+  if (!SESSION.expires_at || SESSION.expires_at > now + 30) return Promise.resolve(SESSION.access_token);
+  if (REFRESHING) return REFRESHING;
+  REFRESHING = (async () => {
+    try {
+      const r = await authCall("/token?grant_type=refresh_token", "POST", { refresh_token: (SESSION && SESSION.refresh_token) || "" });
+      const s = r.ok ? sessionFrom(r.data) : null;
+      if (s) { saveSession(s); return s.access_token; }
+      if (r.status === 400 || r.status === 401) { sessionLost(); return null; }
+      return null;                    // unreachable: keep the session and try again later
+    } finally { REFRESHING = null; }
+  })();
+  return REFRESHING;
+}
+
+/* ---------- sign up / in / out, reset ---------- */
+async function cloudSignUp(email, pass) {
+  const r = await authCall("/signup?redirect_to=" + encodeURIComponent(PAGE_URL), "POST", { email: email, password: pass });
+  if (!r.ok) return { ok: false, message: authMessage(r.status, r.data) };
+  const s = sessionFrom(r.data);
+  if (s) { saveSession(s); onSignedIn(); return { ok: true, user: s.user }; }
+  const user = r.data && r.data.user && typeof r.data.user === "object" ? r.data.user : (r.data || {});
+  // an address that already signed up comes back without any linked identity
+  if (Array.isArray(user.identities) && user.identities.length === 0) {
+    return { ok: false, message: "That email already has an account — sign in instead." };
+  }
+  return { ok: true, pending: true, message: "Almost there: open the confirmation link we emailed to " + email + ", then sign in." };
+}
+async function cloudSignIn(email, pass) {
+  const r = await authCall("/token?grant_type=password", "POST", { email: email, password: pass });
+  const s = r.ok ? sessionFrom(r.data) : null;
+  if (!s) return { ok: false, message: authMessage(r.status, r.data) };
+  saveSession(s);
+  onSignedIn();
+  return { ok: true, user: s.user };
+}
+async function cloudRecover(email) {
+  const r = await authCall("/recover?redirect_to=" + encodeURIComponent(PAGE_URL), "POST", { email: email });
+  if (!r.ok) return { ok: false, message: authMessage(r.status, r.data) };
+  return { ok: true, message: "If an account exists for " + email + ", a reset link is on its way. Open it in this browser to choose a new password." };
+}
+async function cloudSetPassword(pass) {
+  const token = await freshToken();
+  if (!token) return { ok: false, message: "Your reset link has expired — request a new one." };
+  const r = await authCall("/user", "PUT", { password: pass }, token);
+  if (!r.ok) return { ok: false, message: authMessage(r.status, r.data) };
+  return { ok: true };
+}
+async function cloudSignOut() {
+  const token = SESSION && SESSION.access_token;
+  if (!SESSION) return;
+  sessionEnd();
+  if (token && cloudCfg()) {
+    try { await authCall("/logout", "POST", {}, token, 5000); } catch (e) { /* gone locally either way */ }
+  }
+  toast("Signed out. Your history stays in your account.");
+}
+function sessionEnd() {
+  saveSession(null);
+  HISTORY = [];
+  HISTORY_ERR = false;
+  saveJSON(HISTORY_KEY, null);
+  onSignedOut();
+}
+function sessionLost() {
+  if (!SESSION) return;
+  sessionEnd();
+  toast("Your session expired — sign in again to see your history.");
+}
+
+/* ---------- the history rows ---------- */
+function normaliseRow(r) {
+  if (!r || !r.key) return null;
+  const key = netKey(r.key);
+  if (!key) return null;
+  const last = String(r.last || r.last_seen || r.first || r.first_seen || "");
+  const first = String(r.first || r.first_seen || last);
+  return {
+    key: key,
+    head: String(r.head || r.key || key),
+    cat: String(r.cat || r.category || "Vocabulary") || "Vocabulary",
+    tr: String(r.tr || r.translation || ""),
+    ex: String(r.ex || r.example || ""),
+    def: String(r.def || r.definition || ""),
+    phonetic: String(r.phonetic || ""),
+    trVia: String(r.trVia || r.translator || ""),
+    times: Math.max(1, Number(r.times) || 1),
+    first: first,
+    last: last,
+    lastTs: Number(r.lastTs) || Date.parse(last) || 0,
+    added: String(r.added || last)
+  };
+}
+function rowFromServer(r) {
+  return normaliseRow({
+    key: r.word, head: r.head, cat: r.category, tr: r.translation, ex: r.example,
+    def: r.definition, phonetic: r.phonetic, trVia: r.translator, times: r.times,
+    first: r.first_seen, last: r.last_seen
+  });
+}
+function loadHistorySnapshot(session) {
+  const s = session || SESSION;
+  const snap = loadJSON(HISTORY_KEY, null);
+  if (!s || !s.user || !snap || snap.uid !== s.user.id || !Array.isArray(snap.rows)) return [];
+  return snap.rows.map(normaliseRow).filter(Boolean);
+}
+function snapshotHistory() {
+  if (!SESSION) return;
+  saveJSON(HISTORY_KEY, { uid: SESSION.user.id, rows: HISTORY, at: Date.now() });
+}
+
+/* Every row of the account's history, straight from the database. */
+async function fetchHistoryRows() {
+  const token = await freshToken();
+  if (!token || !SESSION) return null;
+  const out = [];
+  for (let page = 0; page < 40; page++) {
+    const r = await restCall(
+      "/history?select=" + HISTORY_SELECT + "&order=last_seen.desc,word.asc&limit=" + HISTORY_PAGE + "&offset=" + (page * HISTORY_PAGE),
+      {}, token);
+    if (r.status === 401) { sessionLost(); return null; }
+    if (!r.ok || !Array.isArray(r.data)) return null;
+    for (const x of r.data) { const row = rowFromServer(x); if (row) out.push(row); }
+    if (r.data.length < HISTORY_PAGE) return out;
+  }
+  return out;
+}
+
+/* Load the account's history from the server and redraw the sidebar. */
+async function refreshHistory() {
+  if (!SESSION || historyBusy) return;
+  historyBusy = true;
+  let rows = null;
+  try {
+    rows = await fetchHistoryRows();
+  } finally { historyBusy = false; }
+  if (!SESSION) return;
+  if (rows) { HISTORY = rows; HISTORY_ERR = false; snapshotHistory(); }
+  else HISTORY_ERR = true;
+  rebuildList();
+  renderChips();
+  renderList();
+  if (!state.net) renderDetail();
+}
+
+/* ---------- recording a lookup (queued on the device until the server has it) ---------- */
+function loadOutbox() {
+  const l = loadJSON(OUTBOX_KEY, []);
+  return Array.isArray(l) ? l.filter(x => x && x.key) : [];
+}
+function pushLookup(row) {
+  const key = row && row.key;
+  if (!SESSION || !key) return;
+  const list = loadOutbox();
+  const at = list.findIndex(x => x.key === key);
+  if (at >= 0) {
+    const o = list[at];
+    o.n = (Number(o.n) || 1) + 1;
+    o.head = row.head; o.cat = row.cat; o.tr = row.tr; o.ex = row.ex;
+    o.def = row.def; o.phonetic = row.phonetic; o.trVia = row.trVia;
+  } else {
+    list.push({
+      key: key, n: 1, head: row.head || row.key, cat: row.cat || "", tr: row.tr || "",
+      ex: row.ex || "", def: row.def || "", phonetic: row.phonetic || "", trVia: row.trVia || ""
+    });
+  }
+  saveJSON(OUTBOX_KEY, list.slice(-200));
+  flushOutbox();
+}
+async function flushOutbox() {
+  if (!SESSION || !cloudCfg() || flushing) return;
+  flushing = true;
+  try {
+    for (let round = 0; round < 6; round++) {
+      const list = loadOutbox();
+      if (!list.length) break;
+      const token = await freshToken();
+      if (!token || !SESSION) break;
+      const item = list[0];
+      const n = Math.max(1, Number(item.n) || 1);
+      const r = await restCall("/rpc/record_lookup", {
+        method: "POST",
+        body: {
+          p_word: String(item.key).slice(0, 200), p_head: String(item.head || "").slice(0, 200),
+          p_category: String(item.cat || "").slice(0, 80), p_translation: String(item.tr || "").slice(0, 1000),
+          p_example: String(item.ex || "").slice(0, 2000), p_definition: String(item.def || "").slice(0, 2000),
+          p_phonetic: String(item.phonetic || "").slice(0, 200), p_translator: String(item.trVia || "").slice(0, 80),
+          p_times: n
+        }
+      }, token);
+      if (!r.ok) {
+        if (r.status === 401) sessionLost();
+        break;                         // the queue stays; the next lookup or online event retries
+      }
+      const cur = loadOutbox();
+      const at = cur.findIndex(x => x.key === item.key);
+      if (at >= 0) {
+        cur[at].n = (Number(cur[at].n) || 1) - n;
+        if (cur[at].n <= 0) cur.splice(at, 1);
+        saveJSON(OUTBOX_KEY, cur);
+      }
+    }
+  } finally { flushing = false; }
+}
+
+/* One successful lookup: show it at once, then tell the server. */
+function recordLookupToHistory(entry) {
+  if (!SESSION || !cloudCfg() || !entry || !entry.key) return;
+  const key = netKey(entry.key);
+  if (!key) return;
+  const nowIso = new Date().toISOString();
+  let row = HISTORY.find(r => r.key === key);
+  if (row) {
+    row.head = entry.head || row.head;
+    row.cat = entry.cat || row.cat;
+    row.tr = entry.tr || ""; row.ex = entry.ex || ""; row.def = entry.def || "";
+    row.phonetic = entry.phonetic || ""; row.trVia = entry.trVia || "";
+    row.times = (row.times || 1) + 1;
+    row.last = nowIso; row.lastTs = Date.now(); row.added = nowIso;
+  } else {
+    row = {
+      key: key, head: entry.head || entry.key, cat: entry.cat || "Vocabulary",
+      tr: entry.tr || "", ex: entry.ex || "", def: entry.def || "",
+      phonetic: entry.phonetic || "", trVia: entry.trVia || "",
+      times: 1, first: nowIso, last: nowIso, lastTs: Date.now(), added: nowIso
+    };
+    HISTORY.unshift(row);
+  }
+  snapshotHistory();
+  pushLookup(row);
+  rebuildList();
+}
+
+/* Remove one word from the account's history (the row disappears at once and
+   comes back if the server could not be told). */
+async function removeHistoryWord(key) {
+  if (!SESSION || !key) return;
+  const at = HISTORY.findIndex(r => r.key === key);
+  if (at < 0) return;
+  const row = HISTORY[at];
+  HISTORY.splice(at, 1);
+  saveJSON(OUTBOX_KEY, loadOutbox().filter(x => x.key !== key));
+  snapshotHistory();
+  if (state.selected === key) { state.selected = null; writeHash(""); }
+  rebuildList(); renderChips(); renderList(); renderDetail();
+
+  const token = await freshToken();
+  if (!token) {
+    if (SESSION && !HISTORY.some(r => r.key === key)) {
+      HISTORY.splice(Math.min(at, HISTORY.length), 0, row);
+      snapshotHistory(); rebuildList(); renderChips(); renderList(); renderDetail();
+    }
+    return;
+  }
+  const r = await restCall("/history?word=eq." + encodeURIComponent(key), { method: "DELETE" }, token);
+  if (r.ok || r.status === 404) { snapshotHistory(); return; }
+  if (r.status === 401) { sessionLost(); return; }
+  if (SESSION && !HISTORY.some(r2 => r2.key === key)) {
+    HISTORY.splice(Math.min(at, HISTORY.length), 0, row);
+    snapshotHistory(); rebuildList(); renderChips(); renderList(); renderDetail();
+  }
+  toast("Couldn't remove that word — try again.");
+}
+
+/* ---------- switching between the local list and the account history ---------- */
+function onSignedIn() {
+  HISTORY = loadHistorySnapshot();
+  HISTORY_ERR = false;
+  state.cat = "all";
+  state.sort = "new";
+  state.selected = null;
+  rebuildList();
+  renderSortLabel();
+  renderAccount();
+  renderChips();
+  renderList();
+  renderDetail();
+  refreshHistory();
+  flushOutbox();
+}
+function onSignedOut() {
+  state.cat = "all";
+  state.selected = null;
+  state.sort = "az";
+  rebuildList();
+  renderSortLabel();
+  renderAccount();
+  renderChips();
+  renderList();
+  renderDetail();
+}
+
+/* ---------- top bar ---------- */
+function renderAccount() {
+  const cfg = cloudCfg();
+  const s = SESSION;
+  $("#authBtn").hidden = !cfg || !!s;
+  $("#signOutBtn").hidden = !cfg || !s;
+  const who = $("#whoami");
+  who.hidden = !cfg || !s;
+  if (cfg && s) {
+    who.textContent = s.user.email || "Signed in";
+    who.title = "Signed in as " + (s.user.email || "this account");
+  }
+}
+
+/* ---------- a short message at the bottom of the screen ---------- */
+function toast(msg) {
+  const t = $("#toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 4200);
+}
+
+/* ---------- the account dialog ---------- */
+const AUTH_COPY = {
+  in:     { title: "Sign in",              submit: "Sign in",                 pw: true,  pw2: false, tabs: true,  forgot: true,  back: false },
+  up:     { title: "Create an account",    submit: "Create account",          pw: true,  pw2: false, tabs: true,  forgot: false, back: false },
+  forgot: { title: "Reset your password",  submit: "Email me a reset link",   pw: false, pw2: false, tabs: false, forgot: false, back: true },
+  reset:  { title: "Choose a new password", submit: "Save new password",      pw: true,  pw2: true,  tabs: false, forgot: false, back: false }
+};
+function setAuthMsg(text, kind) {
+  const m = $("#authMsg");
+  m.textContent = text || "";
+  m.className = "form-msg" + (kind ? " " + kind : "");
+}
+function openAuthModal(mode, message, kind) {
+  if (!cloudCfg()) return;
+  const m = AUTH_COPY[mode] ? mode : "in";
+  const c = AUTH_COPY[m];
+  AUTH_MODE = m;
+  AUTH_BUSY = false;
+  $("#authTitle").textContent = c.title;
+  $("#authSubmit").textContent = c.submit;
+  $("#authSubmit").disabled = false;
+  $("#authTabs").hidden = !c.tabs;
+  $("#tabIn").classList.toggle("on", m === "in");
+  $("#tabUp").classList.toggle("on", m === "up");
+  $("#passRow").hidden = !c.pw;
+  $("#pass2Row").hidden = !c.pw2;
+  $("#forgotBtn").hidden = !c.forgot;
+  $("#backBtn").hidden = !c.back;
+  $("#authPass").setAttribute("autocomplete", m === "in" ? "current-password" : "new-password");
+  $("#authPass").value = "";
+  $("#authPass2").value = "";
+  setAuthMsg(message || "", kind || "");
+  $("#authModal").hidden = false;
+  try {
+    const target = m === "in" || m === "up" || m === "forgot" ? ($("#authEmail").value ? $("#authPass") : $("#authEmail")) : $("#authPass");
+    target.focus();
+  } catch (e) { /* focus is a nicety */ }
+}
+function closeAuthModal() {
+  $("#authModal").hidden = true;
+  AUTH_MODE = "";
+  AUTH_BUSY = false;
+  $("#authSubmit").disabled = false;
+  setAuthMsg("", "");
+}
+
+/* "email" → what is wrong with it, or "" when it is fine */
+function validateAuth(mode, email, pass, pass2) {
+  if (mode === "in" || mode === "up" || mode === "forgot") {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email address.";
+  }
+  if (mode === "in" && !pass) return "Enter your password.";
+  if ((mode === "up" || mode === "reset") && pass.length < 6) return "Use a password with at least 6 characters.";
+  if (mode === "reset" && pass !== pass2) return "The two passwords don't match.";
+  return "";
+}
+
+async function submitAuthForm() {
+  if (AUTH_BUSY || !AUTH_MODE) return;
+  const mode = AUTH_MODE;
+  const email = String($("#authEmail").value || "").trim();
+  const pass = String($("#authPass").value || "");
+  const pass2 = String($("#authPass2").value || "");
+  const bad = validateAuth(mode, email, pass, pass2);
+  if (bad) { setAuthMsg(bad, "err"); return; }
+
+  AUTH_BUSY = true;
+  $("#authSubmit").disabled = true;
+  setAuthMsg(
+    mode === "in" ? "Signing in…" :
+    mode === "up" ? "Creating your account…" :
+    mode === "forgot" ? "Sending the reset link…" : "Saving your password…", "");
+
+  let res;
+  if (mode === "in") res = await cloudSignIn(email, pass);
+  else if (mode === "up") res = await cloudSignUp(email, pass);
+  else if (mode === "forgot") res = await cloudRecover(email);
+  else res = await cloudSetPassword(pass);
+
+  AUTH_BUSY = false;
+  $("#authSubmit").disabled = false;
+  if (!res || !res.ok) { setAuthMsg((res && res.message) || "Something went wrong.", "err"); return; }
+
+  if (mode === "in") {
+    closeAuthModal();
+    toast("Signed in as " + ((res.user && res.user.email) || email) + ".");
+  } else if (mode === "up") {
+    if (res.pending) openAuthModal("in", res.message, "ok");
+    else { closeAuthModal(); toast("Account created — you're signed in."); }
+  } else if (mode === "forgot") {
+    setAuthMsg(res.message, "ok");
+  } else {
+    closeAuthModal();
+    toast("Password updated — you're signed in.");
+  }
+}
+
+/* ---------- the one link an auth email carries back into the app ---------- */
+async function handleAuthRedirect(r) {
+  if (!r) return;
+  cleanUrl();
+  if (r.kind === "code") {
+    toast("Open the link from the email in the same browser you asked for it in.");
+    return;
+  }
+  if (r.kind === "error") {
+    openAuthModal("in", "That link didn't work" + (r.error ? " — " + r.error : "") + ". Request a new one.", "err");
+    return;
+  }
+  if (r.kind === "token") {
+    const s = sessionFrom({ access_token: r.access, refresh_token: r.refresh, expires_in: r.expires, user: null });
+    if (!s) { toast("That link didn't work — request a new one."); return; }
+    saveSession(s);
+    onSignedIn();
+    if (r.type === "recovery") {
+      openAuthModal("reset", "Choose a new password for " + (s.user.email || "your account") + ".", "");
+      toast("Signed in from the reset link — choose a new password.");
+    } else {
+      toast("Signed in as " + (s.user.email || "your account") + ".");
+    }
+  }
+}
+function cleanUrl() {
+  try { history.replaceState(null, "", String(location.href).split("#")[0].split("?")[0]); } catch (e) { /* ignore */ }
+}
+
+/* ---------- download the whole history as a real .xlsx ---------- */
+function saveBytes(name, bytes) {
+  try {
+    const blob = new Blob([bytes], { type: XLSX_MIME });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    if (typeof a.remove === "function") a.remove();
+    setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ } }, 4000);
+    return true;
+  } catch (e) { return false; }
+}
+async function downloadHistory() {
+  if (!SESSION) return;
+  const btn = $("#xlsxBtn");
+  if (btn) btn.disabled = true;
+  let rows = null;
+  try {
+    rows = await fetchHistoryRows();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+  if (!SESSION) return;
+  if (!rows) {
+    toast("Couldn't reach your history — check your connection and try again.");
+    return;
+  }
+  HISTORY = rows;
+  HISTORY_ERR = false;
+  snapshotHistory();
+  rebuildList(); renderChips(); renderList();
+  if (!state.net) renderDetail();
+  if (!HISTORY.length) { toast("Your history is empty — look a word up first."); return; }
+  const name = "kata-sulit-history-" + today() + ".xlsx";
+  const saved = saveBytes(name, buildXlsx(HISTORY));
+  if (saved) toast("Saved " + HISTORY.length + " word" + (HISTORY.length === 1 ? "" : "s") + " to " + name + ".");
+  else toast("This browser blocked the download.");
+}
+
 /* ============ My list — words the reader saved ============ */
 let SAVED = [], CATEGORIES = [], COUNT_BY_CAT = {};
 
@@ -852,27 +1849,35 @@ function rebuildSaved() {
     meanings: Array.isArray(s.meanings) ? s.meanings : [],
     added: s.added || ""
   }));
-  CATEGORIES = [...new Set(SAVED.map(w => w.cat))].sort((a, b) => a.localeCompare(b));
-  COUNT_BY_CAT = Object.fromEntries(CATEGORIES.map(c => [c, SAVED.filter(w => w.cat === c).length]));
+}
+
+/* ROWS is what the sidebar lists: the account's history while signed in,
+   the local My list while signed out */
+function rebuildList() {
+  rebuildSaved();
+  ROWS = SESSION ? HISTORY : SAVED;
+  LIST_MODE = SESSION ? "history" : "saved";
+  CATEGORIES = [...new Set(ROWS.map(w => w.cat))].sort((a, b) => a.localeCompare(b));
+  COUNT_BY_CAT = Object.fromEntries(CATEGORIES.map(c => [c, ROWS.filter(w => w.cat === c).length]));
   if (state.cat !== "all" && !CATEGORIES.includes(state.cat)) state.cat = "all";
 }
 
 function isSaved(key) { return SAVED.some(s => s.key === key); }
 
-function savedList() {
-  let items = SAVED.slice();
+function listRows() {
+  let items = ROWS.slice();
   if (state.cat !== "all") items = items.filter(w => w.cat === state.cat);
   if (state.sort === "az") {
     items.sort((a, b) => a.head.localeCompare(b.head, "en", { sensitivity: "base" }) || a.head.localeCompare(b.head));
   } else {
-    items.sort((a, b) => timestamp(b.added) - timestamp(a.added) || a.head.localeCompare(b.head));
+    items.sort((a, b) => rowTs(b) - rowTs(a) || a.head.localeCompare(b.head));
   }
   return items;
 }
 
-/* widen a filter that would hide a saved word we are about to show */
+/* widen a filter that would hide a word we are about to show */
 function revealSaved(key) {
-  const w = SAVED.find(x => x.key === key);
+  const w = ROWS.find(x => x.key === key);
   if (w && state.cat !== "all" && w.cat !== state.cat) {
     state.cat = "all";
     renderChips();
@@ -893,7 +1898,7 @@ function saveEntry(entry) {
     });
     saveJSON(SAVED_KEY, saved);
   }
-  rebuildSaved();
+  rebuildList();
   revealSaved(entry.key);
   state.net = null;                       // the word now lives in My list
   state.selected = entry.key;
@@ -905,7 +1910,7 @@ function saveEntry(entry) {
 
 function removeSavedWord(key) {
   saveJSON(SAVED_KEY, loadSaved().filter(s => s.key !== key));
-  rebuildSaved();
+  rebuildList();
   if (state.selected === key) { state.selected = null; writeHash(""); }
   renderChips();
   renderList();
@@ -934,9 +1939,9 @@ $("#themeBtn").addEventListener("click", () => {
 /* ============ render: category chips for My list ============ */
 function renderChips() {
   const box = $("#chips");
-  if (!SAVED.length) { box.hidden = true; box.innerHTML = ""; return; }
+  if (!ROWS.length) { box.hidden = true; box.innerHTML = ""; return; }
   box.hidden = false;
-  const all = `<button class="chip ${state.cat === "all" ? "on" : ""}" data-cat="all">All <span class="n">${SAVED.length}</span></button>`;
+  const all = `<button class="chip ${state.cat === "all" ? "on" : ""}" data-cat="all">All <span class="n">${ROWS.length}</span></button>`;
   const rest = CATEGORIES.map(c => `
     <button class="chip ${state.cat === c ? "on" : ""}" data-cat="${escapeHtml(c)}">
       <span class="dot cat-${slug(c)}"></span>${escapeHtml(c)} <span class="n">${COUNT_BY_CAT[c]}</span>
@@ -952,16 +1957,24 @@ function renderChips() {
   });
 }
 
-/* ============ render: My list ============ */
+/* ============ render: the sidebar list (My list or the account history) ============ */
 function renderList() {
   const list = $("#list");
-  const hasSaved = SAVED.length > 0;
+  const hasRows = ROWS.length > 0;
+  const hist = LIST_MODE === "history";
 
-  $("#listHead").hidden = !hasSaved;
-  $("#randBtn").hidden = !hasSaved;
+  $("#listHead").hidden = !hasRows;
+  $("#randBtn").hidden = !hasRows;
+  $("#xlsxBtn").hidden = !(hist && hasRows);
 
-  if (!hasSaved) {
-    list.innerHTML = `
+  if (!hasRows) {
+    list.innerHTML = hist
+      ? `
+      <div class="list-hint">
+        <p><b>No words in your history yet</b></p>
+        <p class="sm">Look up any word and it lands here — then download the whole history as an Excel file.</p>
+      </div>`
+      : `
       <div class="list-hint">
         <p><b>Nothing saved yet</b></p>
         <p class="sm">Look up a word, then choose Save to my list. It stays here — and keeps working offline.</p>
@@ -969,13 +1982,17 @@ function renderList() {
     return;
   }
 
-  const items = savedList();
+  const items = listRows();
+  const total = ROWS.length;
+  const noun = hist ? "in history" : "saved";
   $("#count").textContent = state.cat === "all"
-    ? `${SAVED.length} saved`
-    : `${items.length} of ${SAVED.length} saved`;
+    ? `${total} ${noun}`
+    : `${items.length} of ${total} ${noun}`;
 
   if (!items.length) {                       // a filter that matches nothing
-    list.innerHTML = `<div class="list-hint"><p>No saved words in this category.</p></div>`;
+    list.innerHTML = hist
+      ? `<div class="list-hint"><p>No words in this category.</p></div>`
+      : `<div class="list-hint"><p>No saved words in this category.</p></div>`;
     return;
   }
 
@@ -1006,7 +2023,9 @@ function renderEmpty() {
         <span class="lbl">Try one of these</span>
         ${SUGGESTIONS.map(w => `<button class="try" data-word="${w}">${w}</button>`).join("")}
       </div>
-      <p class="alt">Words you save stay in this browser and keep working offline.</p>
+      <p class="alt">${SESSION
+        ? "Every word you look up is kept in your history — and the whole history downloads as an Excel file."
+        : "Words you save stay in this browser and keep working offline."}</p>
     </div>`;
   $("#detail").querySelectorAll(".try").forEach(b => {
     b.addEventListener("click", () => loadWord(b.dataset.word));
@@ -1060,15 +2079,20 @@ function wireCopyBtn(btn, e) {
   });
 }
 
-/* mode: "saved" (a word in My list) · "live" (just looked up) · "cached" */
+/* mode: "saved" (a word in My list) · "history" (a row of the account's
+   history) · "live" (just looked up) · "cached" */
 function renderCard(e, mode) {
   const savedMode = mode === "saved";
+  const historyMode = mode === "history";
   const savedNow = isSaved(e.key);
+  const inHistory = !!SESSION && HISTORY.some(r => r.key === e.key);
   const ms = cardMeanings(e);
 
   const badge = savedMode
     ? `<span class="badge">Saved${e.added ? " " + escapeHtml(fmtDate(e.added)) : ""}</span>`
-    : `<span class="badge ${mode === "live" ? "live" : ""}">${mode === "live" ? "Just looked up" : "Cached"}</span>`;
+    : historyMode
+      ? `<span class="badge">In history${e.last ? " · last " + escapeHtml(fmtStamp(e.last)) : ""}</span>`
+      : `<span class="badge ${mode === "live" ? "live" : ""}">${mode === "live" ? "Just looked up" : "Cached"}</span>`;
 
   const meanings = ms.map(m => `
     <li class="meaning">
@@ -1086,11 +2110,18 @@ function renderCard(e, mode) {
     ? `<blockquote class="example"><span class="q">“</span>${highlight(e.ex, e.head)}<span class="q">”</span></blockquote>`
     : `<p class="example none">No example sentence available for this word.</p>`;
 
-  const actions = savedMode
-    ? `<button class="btn" id="unsaveBtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg> Remove</button>`
-    : (savedNow
-        ? `<button class="btn" id="savedBtn" disabled><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg> In my list</button>`
-        : `<button class="btn" id="saveBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> Save to my list</button>`);
+  let actions;
+  if (savedMode) {
+    actions = `<button class="btn" id="unsaveBtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg> Remove</button>`;
+  } else if (SESSION) {
+    actions = inHistory
+      ? `<button class="btn" id="unsaveBtn"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg> Remove from history</button>`
+      : `<button class="btn" id="savedBtn" disabled><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg> Removed from history</button>`;
+  } else if (savedNow) {
+    actions = `<button class="btn" id="savedBtn" disabled><svg viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg> In my list</button>`;
+  } else {
+    actions = `<button class="btn" id="saveBtn"><svg viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> Save to my list</button>`;
+  }
 
   $("#detail").innerHTML = `
     <article class="card">
@@ -1138,7 +2169,10 @@ function renderCard(e, mode) {
   const saveBtn = $("#saveBtn");
   if (saveBtn) saveBtn.addEventListener("click", () => saveEntry(e));
   const unsave = $("#unsaveBtn");
-  if (unsave) unsave.addEventListener("click", () => removeSavedWord(e.key));
+  if (unsave) unsave.addEventListener("click", () => {
+    if (SESSION) removeHistoryWord(e.key);
+    else removeSavedWord(e.key);
+  });
   wireCopyBtn($("#copyBtn"), e);
 }
 
@@ -1196,8 +2230,8 @@ function renderNet() {
 
 function renderDetail() {
   if (state.net) { renderNet(); return; }
-  const w = SAVED.find(x => x.key === state.selected);
-  if (w) { renderCard(w, "saved"); return; }
+  const w = ROWS.find(x => x.key === state.selected);
+  if (w) { renderCard(w, SESSION ? "history" : "saved"); return; }
   renderEmpty();
 }
 
@@ -1230,8 +2264,15 @@ function writeHash(key) {
   } catch {}
 }
 function readHash() {
-  try { return netKey(decodeURIComponent(location.hash.replace(/^#/, ""))); }
-  catch { return ""; }
+  try {
+    const raw = String(location.hash || "").replace(/^#/, "");
+    if (!raw) return "";
+    // a link from an auth email carries tokens or an error, never a word
+    const authKeys = ["access_token", "refresh_token", "token_type", "expires_in", "type", "error", "error_code", "error_description", "code"];
+    const p = readParams(raw);
+    for (const k of authKeys) if (Object.prototype.hasOwnProperty.call(p, k)) return "";
+    return netKey(decodeURIComponent(raw));
+  } catch { return ""; }
 }
 
 /* ============ search wiring ============ */
@@ -1325,19 +2366,21 @@ function clearSearch() {
 
 $("#clearBtn").addEventListener("click", clearSearch);
 
-/* "/" focuses search from anywhere */
+/* "/" focuses search from anywhere; Esc closes the account dialog first */
 document.addEventListener("keydown", (ev) => {
   const tag = (ev.target.tagName || "").toLowerCase();
-  if (ev.key === "/" && tag !== "input" && tag !== "textarea") {
+  if (ev.key === "Escape" && AUTH_MODE) { closeAuthModal(); return; }
+  if (ev.key === "/" && !AUTH_MODE && tag !== "input" && tag !== "textarea") {
     ev.preventDefault();
     input.focus();
     input.select();
   }
 });
 
-/* open a saved word: the search box empties, My list keeps the selection */
+/* open a word from the sidebar: the search box empties, the list keeps the
+   selection (My list signed out, the account history signed in) */
 function selectSaved(key) {
-  const w = SAVED.find(x => x.key === key);
+  const w = ROWS.find(x => x.key === key);
   if (!w) return;
   clearTimeout(netTimer);
   netTimer = null;
@@ -1360,29 +2403,64 @@ function selectSaved(key) {
 }
 
 /* ============ sort + random ============ */
+function renderSortLabel() {
+  $("#sortLabel").textContent = state.sort === "az" ? "A–Z" : "Newest";
+}
 $("#sortBtn").addEventListener("click", () => {
   state.sort = state.sort === "az" ? "new" : "az";
-  $("#sortLabel").textContent = state.sort === "az" ? "A–Z" : "Newest";
+  renderSortLabel();
   renderList();
 });
 
 $("#randBtn").addEventListener("click", () => {
-  if (!SAVED.length) return;
-  const pick = SAVED[Math.floor(Math.random() * SAVED.length)];
+  if (!ROWS.length) return;
+  const pick = ROWS[Math.floor(Math.random() * ROWS.length)];
   selectSaved(pick.key);
 });
 
-/* ============ boot ============ */
-rebuildSaved();
-$("#sortLabel").textContent = state.sort === "az" ? "A–Z" : "Newest";
+/* ============ account + export wiring ============ */
+$("#authBtn").addEventListener("click", () => openAuthModal("in", "", ""));
+$("#signOutBtn").addEventListener("click", () => { cloudSignOut(); });
+$("#tabIn").addEventListener("click", () => { if (!AUTH_BUSY) openAuthModal("in", "", ""); });
+$("#tabUp").addEventListener("click", () => { if (!AUTH_BUSY) openAuthModal("up", "", ""); });
+$("#backBtn").addEventListener("click", () => openAuthModal("in", "", ""));
+$("#forgotBtn").addEventListener("click", () => openAuthModal("forgot", "", ""));
+$("#authClose").addEventListener("click", closeAuthModal);
+$("#authForm").addEventListener("submit", (ev) => {
+  if (ev && typeof ev.preventDefault === "function") ev.preventDefault();
+  submitAuthForm();
+});
+$("#authModal").addEventListener("click", (ev) => {
+  if (ev && ev.target === $("#authModal")) closeAuthModal();
+});
+$("#xlsxBtn").addEventListener("click", () => { downloadHistory(); });
 
-// a #word in the URL opens straight to that lookup (bookmarkable)
-const linked = readHash();
-if (linked) {
-  input.value = linked;
-  state.q = linked;
-  syncClearBtn();
-  lookupOnline(linked);
+/* ============ boot ============ */
+$("#authModal").hidden = true;        // closed until asked for
+$("#toast").hidden = true;
+if (SESSION) {
+  HISTORY = loadHistorySnapshot();
+  state.sort = "new";                 // the history opens newest first
+}
+rebuildList();
+renderSortLabel();
+renderAccount();
+
+// a link from an auth email (#access_token=... or ?error=...) is handled
+// before the hash is ever read as a word
+const authIn = parseAuthRedirect(location.hash, location.search || "");
+if (authIn) {
+  handleAuthRedirect(authIn);
+} else {
+  // a #word in the URL opens straight to that lookup (bookmarkable)
+  const linked = readHash();
+  if (linked) {
+    input.value = linked;
+    state.q = linked;
+    syncClearBtn();
+    lookupOnline(linked);
+  }
+  if (SESSION) { refreshHistory(); flushOutbox(); }
 }
 
 renderChips();
@@ -1392,9 +2470,12 @@ syncClearBtn();
 
 window.addEventListener("online", () => {
   if (state.net && state.net.status === "offline") lookupOnline(state.net.word);
+  if (SESSION) { flushOutbox(); if (HISTORY_ERR) refreshHistory(); }
 });
 
 window.addEventListener("hashchange", () => {
+  const back = parseAuthRedirect(location.hash, location.search || "");
+  if (back) { handleAuthRedirect(back); return; }
   const w = readHash();
   if (!w) { clearSearch(); return; }
   if (state.net && state.net.word === w) return;

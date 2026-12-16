@@ -14,6 +14,9 @@ const file = process.argv[2] || path.join(__dirname, "..", "index.html");
 const html = fs.readFileSync(file, "utf8");
 const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
+// an error inside an un-awaited app promise would otherwise fail silently
+process.on("unhandledRejection", (e) => console.log("  ! unhandled rejection:", (e && e.stack) || e));
+
 let fail = 0, passes = 0;
 const ok = (cond, label, extra) => {
   if (cond) { passes++; console.log("  . " + label); }
@@ -86,6 +89,8 @@ function mkEl(tag = "div", id = "") {
     scrollIntoView() {},
     focus() { this._focused = true; },
     blur() {}, select() {},
+    click() { if (typeof this._ev.click === "function") this._ev.click({ target: this, preventDefault() {} }); },
+    remove() { this._removed = true; },
     getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }
   };
   Object.defineProperty(el, "innerHTML", {
@@ -115,16 +120,22 @@ const documentStub = {
 
 /* ============================ network stub ============================ */
 let calls = [];
+let callInits = [];
 let fetchHandler = null;
-const fetchStub = url => {
+const fetchStub = (url, init) => {
   calls.push(url);
-  return fetchHandler ? fetchHandler(url) : Promise.reject(new Error("network disabled"));
+  callInits.push(init || {});
+  return fetchHandler ? fetchHandler(url, init) : Promise.reject(new Error("network disabled"));
 };
 const jsonRes = (obj, status = 200) => Promise.resolve({
   status,
   ok: status >= 200 && status < 300,
-  json: () => Promise.resolve(obj)
+  json: () => Promise.resolve(obj),
+  text: () => Promise.resolve(JSON.stringify(obj))
 });
+const bodyOf = (i) => {
+  try { return JSON.parse(callInits[i].body); } catch { return callInits[i].body; }
+};
 
 /* ============================ timers ============================ */
 let timerId = 0;
@@ -141,7 +152,7 @@ const settle = async (n = 20) => { for (let i = 0; i < n; i++) await tick(); };
 let windowListeners = {};
 const seam = {
   document: documentStub,
-  location: { href: "file:///app/index.html", hash: "" },
+  location: { href: "file:///app/index.html", hash: "", search: "" },
   history: {
     replaceState(_state, _title, url) {
       const u = String(url);
@@ -177,20 +188,36 @@ const API = `
     get SAVED() { return SAVED; },
     get CATEGORIES() { return CATEGORIES; },
     get COUNT_BY_CAT() { return COUNT_BY_CAT; },
-    SUGGESTIONS,
-    renderList, renderChips, renderDetail, savedList,
+    get ROWS() { return ROWS; },
+    get SESSION() { return SESSION; },
+    get HISTORY() { return HISTORY; },
+    get HISTORY_ERR() { return HISTORY_ERR; },
+    get LIST_MODE() { return LIST_MODE; },
+    get AUTH_MODE() { return AUTH_MODE; },
+    get AUTH_BUSY() { return AUTH_BUSY; },
+    SUGGESTIONS, CLOUD_DEFAULT, PAGE_URL,
+    renderList, renderChips, renderDetail, listRows, rebuildList, renderAccount,
     lookupOnline, queueLookup, loadWord, lookUpNow, selectSaved, clearSearch,
     saveEntry, removeSavedWord, rebuildSaved, isSaved,
     composeEntry, pickMeanings, netKey, cacheGet, cachePut, loadSaved,
-    highlight, slug, fmtDate, escapeHtml, titleCase, readHash, writeHash
+    highlight, slug, fmtDate, timestamp, escapeHtml, titleCase, readHash, writeHash,
+    cloudCfg, readParams, parseAuthRedirect, authMessage, sessionFrom, loadSession, saveSession,
+    jwtClaims, rowTs, localStamp, fmtStamp, xmlEsc, crc32, zipStore, buildXlsx,
+    refreshHistory, snapshotHistory, loadHistorySnapshot, fetchHistoryRows,
+    loadOutbox, flushOutbox, recordLookupToHistory, removeHistoryWord,
+    cloudSignIn, cloudSignUp, cloudSignOut, cloudRecover, cloudSetPassword,
+    validateAuth, openAuthModal, closeAuthModal, submitAuthForm, handleAuthRedirect,
+    downloadHistory, saveBytes, toast
   };
 `;
 
 function boot(seed = {}) {
   registry = new Map();
   calls = [];
+  callInits = [];
   pendingTimers = new Map();
   fetchHandler = null;
+  if (typeof seed.__route === "function") seed.__route();   // fetches during boot (seeded session) need it
   windowListeners = {};
   documentListeners = {};
   seam.localStorage._d = {};
@@ -200,8 +227,11 @@ function boot(seed = {}) {
     seam.localStorage._d[k] = typeof v === "string" ? v : JSON.stringify(v);
   }
   const hash = seed.__hash || "";
-  seam.location.href = "file:///app/index.html" + hash;
+  const search = seed.__search || "";
+  seam.location.href = "file:///app/index.html" + search + hash;
   seam.location.hash = hash;
+  seam.location.search = search;
+  seam.window.KATA_SULIT_CLOUD = seed.__cloud || undefined;
   seam.navigator.onLine = true;
   seam.window.isSecureContext = false;
   documentStub.documentElement = el("html");
@@ -234,13 +264,37 @@ const gtxRes = t => jsonRes([[ [t, "x"] ]]);
 const dict404 = () => jsonRes({ title: "No Definitions Found" }, 404);
 
 function route(map = {}) {
-  fetchHandler = url => {
-    if (/api\.dictionaryapi\.dev/.test(url)) return map.dict ? map.dict(url) : dict404();
-    if (/api\.mymemory\.translated\.net/.test(url)) return map.mem ? map.mem(url) : memRes("terjemahan");
-    if (/translate\.googleapis\.com/.test(url)) return map.gtx ? map.gtx(url) : gtxRes("google");
+  fetchHandler = (url, init = {}) => {
+    if (/api\.dictionaryapi\.dev/.test(url)) return map.dict ? map.dict(url, init) : dict404();
+    if (/api\.mymemory\.translated\.net/.test(url)) return map.mem ? map.mem(url, init) : memRes("terjemahan");
+    if (/translate\.googleapis\.com/.test(url)) return map.gtx ? map.gtx(url, init) : gtxRes("google");
+    if (/demo-project\.supabase\.co/.test(url) && map.cloud) return map.cloud(url, init);
     return Promise.reject(new Error("unexpected url " + url));
   };
 }
+
+/* the pieces of a Supabase answer the app reads */
+const CLOUD = { url: "https://demo-project.supabase.co", key: "anon-key-123" };
+const jwtFor = (claims) => "eyJhbGciOiJIUzI1NiJ9." + Buffer.from(JSON.stringify(claims)).toString("base64url") + ".sig";
+const tokenRes = (email, extra = {}) => jsonRes(Object.assign({
+  access_token: jwtFor({ sub: "user-1", email, exp: Math.floor(Date.now() / 1000) + 3600 }),
+  token_type: "bearer", expires_in: 3600, refresh_token: "refresh-1",
+  user: { id: "user-1", email }
+}, extra));
+const serverRows = [
+  { word: "serendipity", head: "serendipity", category: "Noun", translation: "kebetulan yang indah", example: "Pure serendipity.", definition: "A happy accident.", phonetic: "/ˌser.ənˈdɪp.ə.ti/", translator: "MyMemory", times: 2, first_seen: "2026-08-01T02:00:00Z", last_seen: "2026-08-02T09:30:00Z" },
+  { word: "arduous", head: "arduous", category: "Adjective", translation: "sulit", example: "An arduous climb.", definition: "Needing great effort.", phonetic: "/ˈɑː.dju.əs/", translator: "MyMemory", times: 1, first_seen: "2026-07-30T22:00:00Z", last_seen: "2026-07-30T22:00:00Z" }
+];
+const snapshotRows = [
+  { key: "serendipity", head: "serendipity", cat: "Noun", tr: "kebetulan yang indah", ex: "Pure serendipity.", def: "A happy accident.", phonetic: "", trVia: "MyMemory", times: 2, first: "2026-08-01T02:00:00Z", last: "2026-08-02T09:30:00Z", lastTs: Date.parse("2026-08-02T09:30:00Z"), added: "2026-08-02T09:30:00Z" }
+];
+const sessionSeed = (email = "reader@example.com", expiresAt = Math.floor(Date.now() / 1000) + 3600) => ({
+  access_token: jwtFor({ sub: "user-1", email }), refresh_token: "refresh-1",
+  expires_at: expiresAt, user: { id: "user-1", email }
+});
+const okHistory = () => jsonRes(serverRows);
+const authOf = (i) => (callInits[i].headers && (callInits[i].headers.Authorization || callInits[i].headers.authorization)) || "";
+const idxOf = re => calls.findIndex(u => re.test(u));
 
 (async () => {
 
@@ -637,6 +691,429 @@ function route(map = {}) {
   ok(Object.keys(store).length === 400, "the cache holds 400 entries", Object.keys(store).length);
   ok(!store.w0 && !store.w1, "the oldest entries are evicted");
   ok(!!store.w401, "the newest entry is kept");
+
+  /* ================================================================== */
+  console.log("\n-- accounts stay out of the way without a project --");
+  app = boot({});
+  ok(app.cloudCfg() === null, "cloudCfg() is null without a project");
+  ok(el("#authBtn").hidden === true && el("#signOutBtn").hidden === true && el("#whoami").hidden === true,
+     "no account UI appears when no project is configured");
+  ok(el("#xlsxBtn").hidden === true, "and no Excel button");
+
+  console.log("\n-- cloud configured, signed out --");
+  app = boot({ __cloud: CLOUD });
+  ok(app.SESSION === null, "no session on a fresh device");
+  ok(app.cloudCfg() && app.cloudCfg().url === CLOUD.url && app.cloudCfg().key === CLOUD.key, "the config is read from window.KATA_SULIT_CLOUD");
+  ok(el("#authBtn").hidden === false, "Sign in button appears when a project is configured");
+  ok(el("#signOutBtn").hidden === true, "Sign out stays hidden");
+  ok(el("#whoami").hidden === true, "no account name shown");
+  ok(el("#authModal").hidden === true, "account dialog starts closed");
+  ok(el("#xlsxBtn").hidden === true, "no Excel download in the local list");
+  ok(calls.length === 0, "still nothing fetched on boot", calls);
+  ok(calls.length === 0 && /Nothing saved yet/.test(L()) && /Words you save stay in this browser/.test(D()), "My list copy unchanged");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- the sign-in dialog --");
+  el("#authBtn")._ev.click();
+  ok(app.AUTH_MODE === "in" && el("#authModal").hidden === false, "the dialog opens");
+  ok(el("#authTitle").textContent === "Sign in" && el("#authSubmit").textContent === "Sign in", "sign-in copy");
+  ok(el("#authTabs").hidden === false && el("#tabIn").classList.contains("on") && !el("#tabUp").classList.contains("on"), "Sign in tab active");
+  ok(el("#passRow").hidden === false && el("#pass2Row").hidden === true, "one password field");
+  ok(el("#forgotBtn").hidden === false && el("#backBtn").hidden === true, "forgot-password link shown");
+  ok(el("#authPass").getAttribute("autocomplete") === "current-password", "password-manager hint");
+  ok(el("#authEmail")._focused === true, "email field focused");
+  documentListeners.keydown({ key: "Escape", target: { tagName: "INPUT" } });
+  ok(app.AUTH_MODE === "" && el("#authModal").hidden === true, "Esc closes the dialog");
+  el("#authBtn")._ev.click();
+  el("#q")._focused = false;
+  documentListeners.keydown({ key: "/", target: { tagName: "DIV" }, preventDefault() {} });
+  ok(!el("#q")._focused, "the search shortcut pauses while the dialog is open");
+  el("#authClose")._ev.click();
+  ok(el("#authModal").hidden === true && app.AUTH_MODE === "", "the close button closes it");
+  el("#authBtn")._ev.click();
+  el("#authModal")._ev.click({ target: el("#authModal") });
+  ok(el("#authModal").hidden === true, "a click on the backdrop closes it");
+
+  el("#authBtn")._ev.click();
+  el("#authEmail").value = "nope"; el("#authPass").value = "secret1";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(el("#authMsg").textContent === "Enter a valid email address." && el("#authMsg").className === "form-msg err", "bad email → inline error", el("#authMsg").textContent);
+  ok(calls.length === 0, "no request with a malformed address");
+  el("#authEmail").value = "reader@example.com"; el("#authPass").value = "";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(el("#authMsg").textContent === "Enter your password.", "missing password → inline error", el("#authMsg").textContent);
+  ok(app.SESSION === null && el("#authModal").hidden === false, "still signed out, dialog open");
+
+  route({ cloud: (url) => /\/auth\/v1\/token\?grant_type=password$/.test(url)
+    ? jsonRes({ error_code: "invalid_credentials", msg: "Invalid login credentials" }, 400)
+    : Promise.reject(new Error("unexpected " + url)) });
+  el("#authPass").value = "wrong-pass";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(el("#authMsg").textContent === "That email and password don't match an account." && / err$/.test(el("#authMsg").className),
+     "server error is translated into plain words", el("#authMsg").textContent);
+  ok(calls.length === 1 && /\/auth\/v1\/token\?grant_type=password$/.test(calls[0]), "one password-grant request", calls);
+  ok(callInits[0].method === "POST" && callInits[0].headers.apikey === CLOUD.key && !callInits[0].headers.Authorization,
+     "anon key sent, no bearer for a sign-in");
+  ok(bodyOf(0).email === "reader@example.com" && bodyOf(0).password === "wrong-pass", "credentials sent in the body");
+  ok(el("#authSubmit").disabled === false && app.AUTH_BUSY === false, "the form is usable again after an error");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- signing in loads the account history --");
+  route({ cloud: (url) => {
+    if (/\/auth\/v1\/token\?grant_type=password$/.test(url)) return tokenRes("reader@example.com");
+    if (/\/rest\/v1\/history\?select=/.test(url)) return okHistory();
+    return Promise.reject(new Error("unexpected " + url));
+  } });
+  el("#authPass").value = "secret1";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(app.SESSION && app.SESSION.user.email === "reader@example.com" && app.SESSION.user.id === "user-1", "session stored", app.SESSION && app.SESSION.user);
+  ok(JSON.parse(seam.localStorage._d["kataSulit.session"]).refresh_token === "refresh-1", "session persisted under kataSulit.session");
+  ok(el("#authModal").hidden === true && app.AUTH_MODE === "", "dialog closes on success");
+  ok(/^Signed in as reader@example\.com\.$/.test(el("#toast").textContent), "toast confirms the sign-in", el("#toast").textContent);
+  ok(el("#authBtn").hidden === true && el("#signOutBtn").hidden === false, "top bar switches to Sign out");
+  ok(el("#whoami").hidden === false && el("#whoami").textContent === "reader@example.com", "the account email is shown", el("#whoami").textContent);
+  ok(el("#whoami").title === "Signed in as reader@example.com", "with a tooltip");
+  ok(app.LIST_MODE === "history" && app.ROWS === app.HISTORY, "the sidebar lists the account history now");
+  ok(rows() === 2, "two history rows rendered", rows());
+  ok(el("#listHead").hidden === false && el("#xlsxBtn").hidden === false, "list header + Excel button appear");
+  ok(el("#count").textContent === "2 in history", "count says history", el("#count").textContent);
+  ok((C().match(/class="chip/g) || []).length === 3, "All + Adjective + Noun chips");
+  const hGet = idxOf(/\/rest\/v1\/history\?select=/);
+  ok(hGet >= 0, "history fetched from PostgREST", calls);
+  ok(hGet >= 0 && /select=word,head,category,translation,example,definition,phonetic,translator,times,first_seen,last_seen/.test(calls[hGet]), "columns chosen explicitly");
+  ok(hGet >= 0 && /order=last_seen\.desc,word\.asc&limit=1000&offset=0/.test(calls[hGet]), "newest lookup first, bounded page size");
+  ok(hGet >= 0 && authOf(hGet) === "Bearer " + app.SESSION.access_token && callInits[hGet].headers.apikey === CLOUD.key, "request carries the bearer token + anon key");
+  ok(L().indexOf('data-key="serendipity"') < L().indexOf('data-key="arduous"'), "newest lookup listed first");
+  ok(/Every word you look up is kept in your history/.test(D()), "welcome copy mentions the history");
+  ok(!/Nothing saved yet/.test(L()), "the local-list copy is gone");
+  ok(el("#list").querySelectorAll(".row")[0]._ev.click !== undefined, "rows are clickable");
+
+  el("#list").querySelectorAll(".row")[0]._ev.click();
+  ok(app.state.selected === "serendipity" && app.state.net === null, "clicking a row opens it");
+  const badge1 = 'class="badge">In history · last ' + app.fmtStamp(serverRows[0].last_seen) + "<";
+  ok(D().includes(badge1), "history badge with the last lookup time", app.fmtStamp(serverRows[0].last_seen));
+  ok(/Pure <mark>serendipity<\/mark>\./.test(D()), "translation + example shown", D().slice(0, 600));
+  ok(/id="unsaveBtn"/.test(D()) && /Remove from history/.test(D()), "offers Remove from history");
+  ok(!/id="saveBtn"/.test(D()), "no 'save to My list' button while signed in");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- a lookup while signed in goes into the history --");
+  route({
+    dict: () => dictRes("serendipity", "noun", "The occurrence of happy events by chance.", "Finding it was pure serendipity."),
+    mem: () => memRes("kebetulan yang indah"),
+    cloud: (url) => {
+      if (/\/rest\/v1\/rpc\/record_lookup$/.test(url)) return jsonRes(null, 204);
+      if (/\/rest\/v1\/history\?select=/.test(url)) return okHistory();
+      return Promise.reject(new Error("unexpected " + url));
+    }
+  });
+  type("");
+  type("serendipity");
+  fireTimers();
+  await settle();
+  ok(app.state.net && app.state.net.status === "ok", "the lookup resolved", app.state.net && app.state.net.status);
+  ok(/Just looked up/.test(D()), "it shows as a live lookup");
+  const rpcAt = idxOf(/\/rpc\/record_lookup$/);
+  ok(rpcAt >= 0, "the lookup was reported to the database", calls);
+  ok(rpcAt >= 0 && callInits[rpcAt].method === "POST" && authOf(rpcAt) === "Bearer " + app.SESSION.access_token, "RPC called as the signed-in user");
+  ok(rpcAt >= 0 && bodyOf(rpcAt).p_word === "serendipity" && bodyOf(rpcAt).p_head === "serendipity", "p_word / p_head sent", rpcAt >= 0 && bodyOf(rpcAt));
+  ok(rpcAt >= 0 && bodyOf(rpcAt).p_category === "Noun" && bodyOf(rpcAt).p_translation === "kebetulan yang indah", "category + translation sent");
+  ok(rpcAt >= 0 && bodyOf(rpcAt).p_example === "Finding it was pure serendipity." && bodyOf(rpcAt).p_definition === "The occurrence of happy events by chance.", "example + definition sent");
+  ok(rpcAt >= 0 && bodyOf(rpcAt).p_phonetic === "" && bodyOf(rpcAt).p_translator === "MyMemory", "phonetic + translator sent");
+  ok(rpcAt >= 0 && bodyOf(rpcAt).p_times === 1, "one lookup counted");
+  ok(app.HISTORY.find(r => r.key === "serendipity").times === 3, "the local row already counts it (2 + 1)", app.HISTORY.find(r => r.key === "serendipity").times);
+  ok(JSON.parse(seam.localStorage._d["kataSulit.outbox"] || "[]").length === 0, "the outbox is empty again once the server has it");
+  ok(rows() === 2 && el("#count").textContent === "2 in history", "the sidebar still lists two words");
+  ok(/id="unsaveBtn"/.test(D()) && /Remove from history/.test(D()), "the live card offers Remove from history");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- removing a word from the history --");
+  route({ cloud: (url, init) => {
+    if (init && init.method === "DELETE" && /\/rest\/v1\/history\?word=eq\.arduous$/.test(url)) return jsonRes(null, 204);
+    if (/\/rest\/v1\/history\?select=/.test(url)) return okHistory();
+    return Promise.reject(new Error("unexpected " + url));
+  } });
+  el("#list").querySelectorAll(".row").find(r => r.dataset.key === "arduous")._ev.click();
+  ok(app.state.selected === "arduous" && /Remove from history/.test(D()), "arduous opened from the history");
+  el("#unsaveBtn")._ev.click();
+  ok(app.HISTORY.length === 1 && app.HISTORY[0].key === "serendipity", "the row disappears at once", app.HISTORY.map(r => r.key));
+  ok(rows() === 1 && el("#count").textContent === "1 in history", "the sidebar follows immediately", el("#count").textContent);
+  ok(app.state.selected === null && !/Remove from history/.test(D()), "the detail leaves the removed word");
+  await settle();
+  const delAt = idxOf(/\/rest\/v1\/history\?word=eq\.arduous$/);
+  ok(delAt >= 0 && callInits[delAt].method === "DELETE" && authOf(delAt) === "Bearer " + app.SESSION.access_token, "DELETE sent for that word", delAt >= 0 && calls[delAt]);
+  ok(app.HISTORY.length === 1, "the server confirmed; nothing came back");
+  ok(app.SAVED.length === 0 && app.LIST_MODE === "history", "My list is untouched, the sidebar is still the history");
+
+  route({ cloud: (url, init) => {
+    if (init && init.method === "DELETE") return jsonRes({ message: "boom" }, 500);
+    return Promise.reject(new Error("unexpected " + url));
+  } });
+  el("#list").querySelectorAll(".row")[0]._ev.click();
+  ok(app.state.selected === "serendipity", "the remaining row is selected");
+  el("#unsaveBtn")._ev.click();
+  await settle();
+  ok(app.HISTORY.length === 1 && app.HISTORY[0].key === "serendipity", "a failed delete puts the row back", app.HISTORY.map(r => r.key));
+  ok(rows() === 1 && el("#count").textContent === "1 in history", "and the sidebar restores", el("#count").textContent);
+  ok(el("#toast").textContent === "Couldn't remove that word — try again.", "the failure is reported", el("#toast").textContent);
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- download the whole history as an Excel file --");
+  route({ cloud: (url) => {
+    if (/\/rest\/v1\/history\?select=/.test(url)) return okHistory();
+    return Promise.reject(new Error("unexpected " + url));
+  } });
+  const protoCreate = URL.createObjectURL, protoRevoke = URL.revokeObjectURL;
+  let captured = null, revoked = null;
+  URL.createObjectURL = (b) => { captured = b; return "blob:captured"; };
+  URL.revokeObjectURL = (u) => { revoked = u; };
+  const beforeDl = calls.length;
+  let todayIso = "";
+  try {
+    el("#xlsxBtn")._ev.click();
+    await settle();
+    ok(calls.slice(beforeDl).some(u => /\/rest\/v1\/history\?select=/.test(u)), "fresh history pulled before export");
+    ok(captured && captured.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "a real .xlsx MIME type is attached", captured && captured.type);
+    const xbytes = captured ? Buffer.from(await captured.arrayBuffer()) : Buffer.alloc(0);
+    ok(xbytes.length > 1500 && xbytes.readUInt32LE(0) === 0x04034b50, "the blob starts with a local ZIP header", [xbytes.length, xbytes.length >= 4 ? xbytes.readUInt32LE(0).toString(16) : ""]);
+    const asText = xbytes.toString("utf8");
+    ok(asText.includes("[Content_Types].xml") && asText.includes("xl/worksheets/sheet1.xml") && asText.includes("xl/workbook.xml"), "all workbook parts are inside the blob");
+    ok(asText.includes(">serendipity<") && asText.includes(">arduous<"), "both words are inside the workbook");
+    ok(asText.includes("kebetulan yang indah") && asText.includes(">sulit<"), "translations included");
+    ok(asText.includes("Indonesian translation") && asText.includes("Example sentence") && asText.includes("Times looked up"), "header row present");
+    ok(asText.includes("<v>2</v>") && asText.includes("<v>1</v>"), "times looked up written as numbers");
+    ok(/<autoFilter ref="A1:I3"\/>/.test(asText), "filter covers header + two rows");
+    ok(callInits[beforeDl] && (callInits[beforeDl].method || "GET") === "GET" && /\/rest\/v1\/history\?select=/.test(calls[beforeDl] || ""), "the export reads the history with a plain GET");
+    todayIso = new Date().toISOString().slice(0, 10);
+    ok(el("#toast").textContent === "Saved 2 words to kata-sulit-history-" + todayIso + ".xlsx.", "toast names the file", el("#toast").textContent);
+    fireTimers();                    // the revoke happens on a 4 s timer, still patched here
+  } finally {
+    URL.createObjectURL = protoCreate; URL.revokeObjectURL = protoRevoke;
+  }
+  ok(revoked === "blob:captured", "the object URL is released afterwards", revoked);
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- signing out --");
+  route({ cloud: (url) => /\/auth\/v1\/logout$/.test(url) ? jsonRes(null, 204) : Promise.reject(new Error("unexpected " + url)) });
+  const oldToken = app.SESSION.access_token;
+  el("#signOutBtn")._ev.click();
+  ok(app.SESSION === null, "session cleared at once");
+  ok(el("#signOutBtn").hidden === true && el("#authBtn").hidden === false && el("#whoami").hidden === true, "top bar returns to Sign in");
+  await settle();
+  ok(app.LIST_MODE === "saved" && app.ROWS === app.SAVED, "the sidebar is the local My list again");
+  ok(/Nothing saved yet/.test(L()), "the local list is empty again");
+  ok(el("#xlsxBtn").hidden === true && el("#listHead").hidden === true, "no history UI without a session");
+  ok(/Words you save stay in this browser/.test(D()), "welcome copy back to local-only");
+  const outAt = idxOf(/\/auth\/v1\/logout$/);
+  ok(outAt >= 0 && callInits[outAt].method === "POST" && authOf(outAt) === "Bearer " + oldToken, "logout called with the old token", outAt >= 0 && calls[outAt]);
+  ok(callInits[outAt] && callInits[outAt].headers.apikey === CLOUD.key, "with the anon key");
+  ok(JSON.parse(seam.localStorage._d["kataSulit.session"]) === null, "no session token left in storage");
+  ok(/Signed out\. Your history stays in your account\./.test(el("#toast").textContent), "toast says the history is safe", el("#toast").textContent);
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- creating an account --");
+  app = boot({ __cloud: CLOUD });
+  el("#authBtn")._ev.click();
+  el("#tabUp")._ev.click();
+  ok(app.AUTH_MODE === "up" && el("#authTitle").textContent === "Create an account" && el("#authSubmit").textContent === "Create account", "sign-up mode copy");
+  ok(el("#authTabs").hidden === false && el("#tabUp").classList.contains("on") && !el("#tabIn").classList.contains("on"), "tab switches");
+  ok(el("#passRow").hidden === false && el("#pass2Row").hidden === true, "one password field");
+  ok(el("#forgotBtn").hidden === true && el("#backBtn").hidden === true, "no forgot link when signing up");
+  ok(el("#authPass").getAttribute("autocomplete") === "new-password", "new-password hint");
+  el("#authEmail").value = "new@example.com"; el("#authPass").value = "abc";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(el("#authMsg").textContent === "Use a password with at least 6 characters." && / err$/.test(el("#authMsg").className), "short password refused locally", el("#authMsg").textContent);
+  ok(calls.length === 0, "no request for a too-short password");
+
+  route({ cloud: (url) => /\/auth\/v1\/signup\?redirect_to=/.test(url)
+    ? jsonRes({ id: "user-2", email: "new@example.com", identities: [{ id: "ident-1" }], created_at: "2026-12-16T00:00:00Z" })
+    : Promise.reject(new Error("unexpected " + url)) });
+  el("#authPass").value = "secret1";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(calls.length === 1 && /\/auth\/v1\/signup\?redirect_to=file%3A%2F%2F%2Fapp%2Findex\.html$/.test(calls[0]), "signup called with a redirect back to this page", calls[0]);
+  ok(bodyOf(0).email === "new@example.com" && bodyOf(0).password === "secret1" && callInits[0].method === "POST", "email + password sent");
+  ok(app.SESSION === null && seam.localStorage._d["kataSulit.session"] === undefined, "no session until the email link is opened");
+  ok(app.AUTH_MODE === "in" && /^Almost there: open the confirmation link we emailed to new@example\.com, then sign in\.$/.test(el("#authMsg").textContent),
+     "dialog asks to confirm the email", el("#authMsg").textContent);
+  ok(el("#authMsg").className === "form-msg ok", "shown as an informational message", el("#authMsg").className);
+  ok(el("#authPass").value === "" && el("#authEmail").value === "new@example.com", "password cleared, email kept for signing in");
+
+  el("#tabUp")._ev.click();
+  el("#authEmail").value = "taken@example.com"; el("#authPass").value = "secret1";
+  route({ cloud: () => jsonRes({ code: 422, error_code: "user_already_exists", msg: "User already registered" }, 422) });
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(el("#authMsg").textContent === "That email already has an account — sign in instead." && / err$/.test(el("#authMsg").className), "existing account explained", el("#authMsg").textContent);
+  ok(app.SESSION === null && app.AUTH_MODE === "up", "dialog stays on sign-up");
+
+  route({ cloud: (url) => /\/auth\/v1\/signup\?redirect_to=/.test(url)
+    ? tokenRes("instant@example.com")
+    : /\/rest\/v1\/history\?select=/.test(url) ? jsonRes([]) : Promise.reject(new Error("unexpected " + url)) });
+  el("#authEmail").value = "instant@example.com"; el("#authPass").value = "secret1";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(app.SESSION && app.SESSION.user.email === "instant@example.com", "with confirmations off the account is signed in at once", app.SESSION && app.SESSION.user);
+  ok(el("#authModal").hidden === true && /^Account created — you're signed in\.$/.test(el("#toast").textContent), "dialog closes, toast confirms", el("#toast").textContent);
+  ok(app.LIST_MODE === "history" && /No words in your history yet/.test(L()), "empty history shown with an explanation", L().slice(0, 160));
+  ok(el("#xlsxBtn").hidden === true && el("#listHead").hidden === true, "no Excel button for an empty history");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- forgot password --");
+  app = boot({ __cloud: CLOUD });
+  el("#authBtn")._ev.click();
+  el("#forgotBtn")._ev.click();
+  ok(app.AUTH_MODE === "forgot" && el("#authTitle").textContent === "Reset your password", "reset mode");
+  ok(el("#authTabs").hidden === true && el("#passRow").hidden === true && el("#forgotBtn").hidden === true && el("#backBtn").hidden === false, "only the email field + way back");
+  ok(el("#authSubmit").textContent === "Email me a reset link", "submit label");
+  el("#authEmail").value = "reader@example.com";
+  route({ cloud: (url) => /\/auth\/v1\/recover\?redirect_to=/.test(url) ? jsonRes({}) : Promise.reject(new Error("unexpected " + url)) });
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(calls.length === 1 && /\/auth\/v1\/recover\?redirect_to=file%3A%2F%2F%2Fapp%2Findex\.html$/.test(calls[0]) && bodyOf(0).email === "reader@example.com",
+     "recover endpoint called with the address", calls[0]);
+  ok(el("#authMsg").textContent === "If an account exists for reader@example.com, a reset link is on its way. Open it in this browser to choose a new password.",
+     "neutral confirmation (no account enumeration)", el("#authMsg").textContent);
+  ok(/ ok$/.test(el("#authMsg").className) && el("#authModal").hidden === false, "shown in place, dialog stays open");
+  el("#backBtn")._ev.click();
+  ok(app.AUTH_MODE === "in" && el("#passRow").hidden === false && el("#authTabs").hidden === false, "Back returns to sign in");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- the password-reset email link --");
+  const recoveryToken = jwtFor({ sub: "user-1", email: "reader@example.com" });
+  app = boot({ __cloud: CLOUD, __hash: "#access_token=" + recoveryToken + "&refresh_token=refresh-9&expires_in=3600&type=recovery",
+    __route: () => route({ cloud: (url) => /\/rest\/v1\/history\?select=/.test(url) ? jsonRes([])
+      : /\/auth\/v1\/user$/.test(url) ? jsonRes({ id: "user-1", email: "reader@example.com" })
+      : Promise.reject(new Error("unexpected " + url)) }) });
+  ok(app.SESSION && app.SESSION.user.email === "reader@example.com" && app.SESSION.user.id === "user-1", "the link signs the reader in", app.SESSION && app.SESSION.user);
+  ok(app.SESSION && app.SESSION.refresh_token === "refresh-9", "refresh token adopted");
+  ok(seam.location.hash === "" && !/access_token/.test(seam.location.href), "the token is stripped from the address bar", seam.location.href);
+  ok(app.AUTH_MODE === "reset" && el("#authModal").hidden === false, "the new-password dialog opens");
+  ok(el("#authTitle").textContent === "Choose a new password" && el("#authSubmit").textContent === "Save new password", "reset copy");
+  ok(el("#passRow").hidden === false && el("#pass2Row").hidden === false, "password + confirmation fields");
+  ok(el("#authTabs").hidden === true && el("#forgotBtn").hidden === true && el("#backBtn").hidden === true, "no tabs or links during reset");
+  ok(/^Choose a new password for reader@example\.com\.$/.test(el("#authMsg").textContent), "explains whose password", el("#authMsg").textContent);
+  ok(app.state.net === null && !calls.some(u => /dictionaryapi|mymemory|googleapis/.test(u)), "auth tokens are never treated as a word");
+  ok(!calls.some(u => /\/auth\/v1\/user$/.test(u)), "nothing saved yet");
+  await settle();
+  ok(calls.some(u => /\/rest\/v1\/history\?select=/.test(u)), "history loads behind the dialog");
+  ok(app.LIST_MODE === "history" && app.ROWS === app.HISTORY && /Every word you look up is kept in your history/.test(D()), "sidebar in history mode");
+
+  el("#authPass").value = "secret1"; el("#authPass2").value = "secret2";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(el("#authMsg").textContent === "The two passwords don't match." && / err$/.test(el("#authMsg").className), "mismatch caught locally", el("#authMsg").textContent);
+  el("#authPass").value = "short"; el("#authPass2").value = "short";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  ok(el("#authMsg").textContent === "Use a password with at least 6 characters.", "short password refused", el("#authMsg").textContent);
+  ok(!calls.some(u => /\/auth\/v1\/user$/.test(u)), "nothing sent until the form is valid");
+
+  el("#authPass").value = "new-secret"; el("#authPass2").value = "new-secret";
+  el("#authForm")._ev.submit({ preventDefault() {} });
+  await settle();
+  const putAt = idxOf(/\/auth\/v1\/user$/);
+  ok(putAt >= 0 && callInits[putAt].method === "PUT" && bodyOf(putAt).password === "new-secret", "the new password is PUT to the user endpoint", putAt >= 0 && calls[putAt]);
+  ok(putAt >= 0 && authOf(putAt) === "Bearer " + recoveryToken, "authenticated by the recovery session");
+  ok(el("#authModal").hidden === true && app.AUTH_MODE === "" && /^Password updated — you're signed in\.$/.test(el("#toast").textContent), "dialog closes and confirms", el("#toast").textContent);
+  ok(app.SESSION && app.SESSION.user.email === "reader@example.com", "still signed in with the new password");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- a dead or expired email link --");
+  app = boot({ __cloud: CLOUD, __hash: "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired" });
+  ok(app.AUTH_MODE === "in" && el("#authModal").hidden === false, "an error link opens the dialog");
+  ok(el("#authMsg").textContent === "That link didn't work — Email link is invalid or has expired. Request a new one.", "the server's reason is shown plainly", el("#authMsg").textContent);
+  ok(/ err$/.test(el("#authMsg").className), "styled as an error");
+  ok(app.SESSION === null && seam.location.hash === "", "signed out, URL cleaned", [app.SESSION, seam.location.hash]);
+  ok(!calls.some(u => /dictionaryapi|mymemory|googleapis/.test(u)) && app.state.net === null, "no lookup attempted");
+
+  app = boot({ __cloud: CLOUD, __search: "?code=abc123" });
+  ok(el("#toast").textContent === "Open the link from the email in the same browser you asked for it in.", "a PKCE link explains the same-browser rule", el("#toast").textContent);
+  ok(app.SESSION === null && app.AUTH_MODE === "" && app.state.net === null, "nothing else happens");
+  ok(seam.location.href === "file:///app/index.html", "the ?code= is stripped", seam.location.href);
+
+  app = boot({ __cloud: CLOUD, __hash: "#arduous", "kataSulit.cache": { arduous: { ts: 1, entry: { key: "arduous", head: "arduous", cat: "Adjective", tr: "sulit", ex: "An arduous climb.", def: "", meanings: [], phonetic: "" } } } });
+  ok(app.state.net && app.state.net.status === "ok" && app.AUTH_MODE === "", "a plain #word deep link still opens the word with accounts on");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- a saved session survives reload; an expiring token is refreshed --");
+  const oldSession = sessionSeed("reader@example.com", 1000);
+  app = boot({ __cloud: CLOUD, "kataSulit.session": oldSession, "kataSulit.history": { uid: "user-1", rows: snapshotRows, at: 1 },
+    __route: () => route({ cloud: (url) => /\/auth\/v1\/token\?grant_type=refresh_token$/.test(url) ? tokenRes("reader@example.com")
+      : /\/rest\/v1\/history\?select=/.test(url) ? okHistory() : Promise.reject(new Error("unexpected " + url)) }) });
+  ok(app.SESSION && app.SESSION.user.email === "reader@example.com", "session restored from storage");
+  ok(app.LIST_MODE === "history" && rows() === 1 && el("#count").textContent === "1 in history", "the cached history shows at once", el("#count").textContent);
+  ok(el("#signOutBtn").hidden === false && el("#authBtn").hidden === true && el("#whoami").hidden === false, "top bar already says signed in");
+  ok(app.state.sort === "new" && el("#sortLabel").textContent === "Newest", "history opens newest first", el("#sortLabel").textContent);
+  ok(calls.length >= 1 && /grant_type=refresh_token$/.test(calls[0]), "an expired token is refreshed before any data call", calls);
+  await settle();
+  ok(bodyOf(0).refresh_token === "refresh-1" && callInits[0].method === "POST" && callInits[0].headers.apikey === CLOUD.key, "refresh token sent with the anon key");
+  ok(!callInits[0].headers.Authorization, "no bearer needed to refresh");
+  const refreshed = JSON.parse(seam.localStorage._d["kataSulit.session"]);
+  ok(refreshed.expires_at > Math.floor(Date.now() / 1000), "the new session is stored", refreshed.expires_at);
+  ok(calls.filter(u => /grant_type=refresh_token/.test(u)).length === 1, "only one refresh happens");
+  const h2 = calls.findIndex((u, i) => i > 0 && /\/rest\/v1\/history\?select=/.test(u));
+  ok(h2 > 0 && authOf(h2) === "Bearer " + refreshed.access_token, "the data call uses the refreshed token");
+  ok(rows() === 2 && el("#count").textContent === "2 in history", "the server list replaces the snapshot", el("#count").textContent);
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- a session the server no longer accepts --");
+  app = boot({ __cloud: CLOUD, "kataSulit.session": sessionSeed("reader@example.com", 1000),
+    __route: () => route({ cloud: () => jsonRes({ error: "invalid_grant", error_description: "Invalid Refresh Token: Refresh Token Not Found" }, 400) }) });
+  await settle();
+  ok(app.SESSION === null, "the session is dropped", app.SESSION);
+  ok(el("#authBtn").hidden === false && el("#signOutBtn").hidden === true && el("#whoami").hidden === true, "top bar returns to Sign in");
+  ok(app.LIST_MODE === "saved" && /Nothing saved yet/.test(L()), "the local list is back");
+  ok(/^Your session expired — sign in again to see your history\.$/.test(el("#toast").textContent), "the reader is told why", el("#toast").textContent);
+  ok(JSON.parse(seam.localStorage._d["kataSulit.session"]) === null, "nothing left in storage");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- lookups queue when the history server is unreachable --");
+  app = boot({ __cloud: CLOUD, "kataSulit.session": sessionSeed("reader@example.com"),
+    __route: () => route({
+      dict: () => dictRes("diligent", "adjective", "Showing care in work.", "A diligent worker."),
+      mem: () => memRes("rajin"),
+      cloud: (url) => /\/rest\/v1\/history\?select=/.test(url) ? jsonRes([])
+        : /\/rest\/v1\/rpc\/record_lookup$/.test(url) ? Promise.reject(new Error("db down"))
+        : Promise.reject(new Error("unexpected " + url))
+    }) });
+  await settle();
+  type("diligent");
+  fireTimers();
+  await settle();
+  ok(app.state.net && app.state.net.status === "ok", "the lookup itself still works", app.state.net && app.state.net.status);
+  let queued = JSON.parse(seam.localStorage._d["kataSulit.outbox"] || "[]");
+  ok(queued.length === 1 && queued[0].key === "diligent" && queued[0].n === 1, "the lookup waits in the outbox", queued);
+  ok(queued[0] && queued[0].tr === "rajin" && queued[0].ex === "A diligent worker." && queued[0].cat === "Adjective", "with its translation + example", queued[0]);
+  ok(/Just looked up/.test(D()) && /id="unsaveBtn"/.test(D()), "the card still offers Remove from history");
+  ok(app.HISTORY.length === 1 && app.HISTORY[0].key === "diligent" && app.HISTORY[0].times === 1, "and the local history row is kept");
+
+  type("");
+  type("diligent");                               // same word again, from the cache
+  await settle();
+  queued = JSON.parse(seam.localStorage._d["kataSulit.outbox"] || "[]");
+  ok(queued.length === 1 && queued[0].n === 2, "a second lookup piles onto the same queued word", queued);
+  ok(app.HISTORY[0].times === 2, "local count says 2", app.HISTORY[0].times);
+
+  const sent = [];
+  route({
+    dict: () => dictRes("diligent", "adjective", "Showing care in work.", "A diligent worker."),
+    mem: () => memRes("rajin"),
+    cloud: (url, init) => {
+      if (/\/rest\/v1\/history\?select=/.test(url)) return jsonRes([]);
+      if (/\/rest\/v1\/rpc\/record_lookup$/.test(url)) { sent.push(JSON.parse(init.body)); return jsonRes(null, 204); }
+      return Promise.reject(new Error("unexpected " + url));
+    }
+  });
+  windowListeners.online();
+  await settle();
+  ok(sent.length === 1 && sent[0].p_word === "diligent" && sent[0].p_times === 2, "coming back online flushes both lookups at once", sent);
+  ok(JSON.parse(seam.localStorage._d["kataSulit.outbox"] || "[]").length === 0, "the outbox is empty");
 
   console.log(fail === 0
     ? `\nRENDER TEST PASSED  (${passes} checks)\n`
