@@ -62,7 +62,7 @@ account history.
 
 | | |
 |---|---|
-| **Create an account** | *Sign in → Create account*: email and password (at least six characters). Depending on the project's email settings, a new account either signs in at once or asks you to open the confirmation link first. An address that already has an account is told so. |
+| **Create an account** | *Sign in → Create account*: email and password (at least six characters). Depending on the project's email settings, a new account either signs in at once or asks you to open the confirmation link first. The live project has confirmation switched off, so a new account is signed in immediately — *Account created, you're signed in* — and its history starts empty. An address that already has an account is told so. |
 | **Sign in / out** | Signing in loads the account's whole history from the database. Signing out clears the session and the history view from this browser — the rows stay in the account and the local My list is back. |
 | **Reset your password** | *Forgot password?*: enter the email, open the reset link it sends, choose a new password in the dialog that opens, and you stay signed in. |
 | **History** | Every word the app resolves for you while you are signed in — including a word answered from the cache — becomes one history row: word, category, Indonesian translation, example sentence, definition, pronunciation, which translator answered, how many times you looked it up, and when you first and last looked it up. Looking the same word up again updates its content, adds to the count and moves it to the top. |
