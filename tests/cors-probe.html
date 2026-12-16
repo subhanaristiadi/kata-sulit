@@ -1,0 +1,51 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>CORS probe</title>
+<style>
+body{font:13px/1.5 ui-monospace,Consolas,monospace;background:#0d0d10;color:#e8e8ec;padding:16px;margin:0}
+h1{font-size:14px;margin:0 0 10px;color:#ffd479}
+div.t{margin:0 0 9px;padding:6px 8px;border-left:3px solid #666;background:#16161c;white-space:pre-wrap;word-break:break-all}
+.ok{border-left-color:#3fd08a!important}
+.bad{border-left-color:#ff5d5d!important}
+b{color:#8ab4ff}
+</style></head>
+<body>
+<h1>CORS probe from file:// (Origin: null)</h1>
+<div id="out">running…</div>
+<script>
+const out = document.getElementById("out");
+out.textContent = "origin=" + location.origin + "\n";
+const tests = [
+  ["dictapi.serendipity", "https://api.dictionaryapi.dev/api/v2/entries/en/serendipity"],
+  ["mymemory.en-id",      "https://api.mymemory.translated.net/get?q=serendipity&langpair=en%7Cid"],
+  ["gtx.en-id",           "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=id&dt=t&q=serendipity"],
+  ["tatoeba.en-id",       "https://tatoeba.org/en/api_v0/search?from=eng&to=ind&query=abandon&orphans=no&unapproved=no&sort=relevance"],
+  ["wiktionary.rest",     "https://en.wiktionary.org/api/rest_v1/page/definition/abandon"],
+  ["datamuse.d",          "https://api.datamuse.com/words?sp=abandon&md=d&max=1"]
+];
+(async () => {
+  for (const [name, url] of tests) {
+    const d = document.createElement("div");
+    d.className = "t";
+    d.textContent = name + " → fetching…";
+    out.appendChild(d);
+    const t0 = performance.now();
+    try {
+      const r = await fetch(url, { mode: "cors" });
+      const txt = await r.text();
+      const ms = Math.round(performance.now() - t0);
+      d.className = "t " + (r.ok ? "ok" : "bad");
+      d.textContent = name + " → HTTP " + r.status + "  " + ms + "ms  len=" + txt.length + "\n" + txt.slice(0, 150);
+    } catch (e) {
+      const ms = Math.round(performance.now() - t0);
+      d.className = "t bad";
+      d.textContent = name + " → FAILED " + ms + "ms  " + e.name + ": " + e.message;
+    }
+  }
+  const done = document.createElement("div");
+  done.style.marginTop = "10px";
+  done.style.color = "#ffd479";
+  done.textContent = "PROBE COMPLETE";
+  out.appendChild(done);
+})();
+</script>
+</body></html>
