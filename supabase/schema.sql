@@ -9,9 +9,9 @@
 --    RLS                             each user only ever sees / changes their own rows
 --    function public.record_lookup  upsert one lookup: bumps `times` and `last_seen`
 --
---  The page ships only the project URL and the public anon key. Row-level
---  security is what keeps accounts apart; never put the service_role key in
---  a web page.
+--  The page ships only the project URL and the public publishable (anon) key.
+--  Row-level security is what keeps accounts apart; never put the service_role
+--  or secret key in a web page.
 -- ============================================================================
 
 -- ---------------------------------------------------------------- table ----

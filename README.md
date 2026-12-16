@@ -48,12 +48,13 @@ snapshot of your own account history.
 
 ### Accounts are optional
 
-The app is configured with an empty project, so out of the box there are no
-account buttons and it behaves exactly like the local app: lookup, My list,
-cache, theme. Accounts turn on when you paste a Supabase project URL and its
-public anon key — see [Turn on accounts](#turn-on-accounts-one-time-setup).
-Once configured, **Sign in** sits in the top bar for signed-out visitors, and
-signing in is what switches the sidebar from this device's My list to the
+The page carries the app's public Supabase project URL and publishable key, so
+**Sign in** sits in the top bar of the live app. Replace or empty those two
+values (see [Turn on accounts](#turn-on-accounts-one-time-setup)) and the
+account UI disappears: the app then behaves exactly like the local app —
+lookup, My list, cache, theme — which is how a checkout or a fork starts.
+
+Signing in is what switches the sidebar from this device's My list to the
 account history.
 
 ## Accounts, history and Excel
@@ -106,7 +107,9 @@ unreachable the app tells you which failure it was:
 
 Accounts and history are backed by a free [Supabase](https://supabase.com/)
 project. The page talks to its Auth and REST endpoints directly — there is no
-SDK — and ships only the project URL and the **public anon key**.
+SDK — and ships only the project URL and the **publishable (anon) key**, both of
+which are meant to be public. The live build already points at the app's
+project; the steps below are what to do for a fork or a fresh project.
 
 1. **Create a project** at <https://supabase.com/dashboard> (the free tier is
    enough).
@@ -132,29 +135,35 @@ SDK — and ships only the project URL and the **public anon key**.
    Auth → SMTP** (any SMTP provider works), or turn **Confirm email** off under
    **Authentication → Providers → Email** so accounts can sign in immediately
    without a confirmation message. Password reset always needs real mail.
-5. **Paste the project's two public values** into the top of the script in
-   `index.html`:
+5. **Point the page at the project.** The live build already carries this
+   project's two public values at the top of the script in `index.html`:
 
    ```js
-   const CLOUD_DEFAULT = { url: "https://YOUR-PROJECT.supabase.co", key: "YOUR-ANON-KEY" };
+   const CLOUD_DEFAULT = {
+     url: "https://YOUR-PROJECT.supabase.co",
+     key: "YOUR-PUBLISHABLE-KEY"
+   };
    ```
 
-   Both are under **Project Settings → API**: *Project URL* and the `anon`
-   `public` key. Or leave the file untouched and set the same values from a
-   small `<script>` placed before the app's script:
+   Both are under **Project Settings → API**: *Project URL* and the
+   `publishable` key (the older `anon` JWT works the same way). Or leave the
+   file untouched and set the same values from a small `<script>` placed before
+   the app's script:
 
    ```html
-   <script>window.KATA_SULIT_CLOUD = { url: "https://YOUR-PROJECT.supabase.co", key: "YOUR-ANON-KEY" };</script>
+   <script>window.KATA_SULIT_CLOUD = { url: "https://YOUR-PROJECT.supabase.co", key: "YOUR-PUBLISHABLE-KEY" };</script>
    ```
 
-   `window.KATA_SULIT_CLOUD` wins when both are present; it is also the seam
-   the tests use to point the page at a stand-in server.
+   `window.KATA_SULIT_CLOUD` replaces the shipped values when it is present, and
+   an empty `{ url: "", key: "" }` turns accounts off — that is the seam the
+   tests use to point the page at a stand-in server.
 6. **Reload the page.** *Sign in* now appears in the top bar.
 
-> **Never put the `service_role` key in the page.** It bypasses row-level
-> security. The anon key is meant to be public: it only identifies the project,
-> and RLS is what keeps every account's rows to itself. The function is granted
-> to `authenticated` only and refuses requests without a signed-in user.
+> **Never put the `service_role` or `secret` key in the page.** It bypasses
+> row-level security. The publishable key is meant to be public: it only
+> identifies the project, and RLS is what keeps every account's rows to itself.
+> The function is granted to `authenticated` only and refuses requests without a
+> signed-in user.
 
 Notes that save time:
 

@@ -231,7 +231,7 @@ function boot(seed = {}) {
   seam.location.href = "file:///app/index.html" + search + hash;
   seam.location.hash = hash;
   seam.location.search = search;
-  seam.window.KATA_SULIT_CLOUD = seed.__cloud || undefined;
+  seam.window.KATA_SULIT_CLOUD = seed.__cloud || { url: "", key: "" };
   seam.navigator.onLine = true;
   seam.window.isSecureContext = false;
   documentStub.documentElement = el("html");
@@ -693,11 +693,11 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   ok(!!store.w401, "the newest entry is kept");
 
   /* ================================================================== */
-  console.log("\n-- accounts stay out of the way without a project --");
+  console.log("\n-- an empty override keeps accounts out of the way --");
   app = boot({});
-  ok(app.cloudCfg() === null, "cloudCfg() is null without a project");
+  ok(app.cloudCfg() === null, "cloudCfg() is null when the override is empty");
   ok(el("#authBtn").hidden === true && el("#signOutBtn").hidden === true && el("#whoami").hidden === true,
-     "no account UI appears when no project is configured");
+     "no account UI appears without a project");
   ok(el("#xlsxBtn").hidden === true, "and no Excel button");
 
   console.log("\n-- cloud configured, signed out --");

@@ -124,7 +124,15 @@ ok(api.slug("Phrasal Verb") === "phrasal-verb", "slug Phrasal Verb", api.slug("P
 ok(api.slug("Daily Life") === "daily-life", "slug Daily Life", api.slug("Daily Life"));
 
 console.log("\n— account links (pure) —");
-ok(api.cloudCfg() === null, "no cloud config → accounts quietly off");
+const shipped = api.cloudCfg();
+ok(shipped && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(shipped.url), "the shipped project URL is a Supabase project", shipped && shipped.url);
+ok(shipped && /^sb_publishable_[A-Za-z0-9_-]+$/.test(shipped.key), "the shipped key is the public publishable key");
+globalThis.window = { KATA_SULIT_CLOUD: { url: "", key: "" } };
+ok(api.cloudCfg() === null, "an explicit empty override turns accounts off");
+globalThis.window = { KATA_SULIT_CLOUD: { url: "http://127.0.0.1:9/", key: "k" } };
+const over = api.cloudCfg();
+ok(over && over.url === "http://127.0.0.1:9" && over.key === "k", "an override wins over the shipped project", over);
+delete globalThis.window;
 const tokHash = "#access_token=AAA.bbb.ccc&refresh_token=rrr&expires_in=3600&type=recovery";
 const rd = api.parseAuthRedirect(tokHash, "");
 ok(rd && rd.kind === "token" && rd.access === "AAA.bbb.ccc" && rd.refresh === "rrr", "recovery hash → tokens", rd);
@@ -278,7 +286,8 @@ ok(!/id="statWords"/.test(html), "no word-count header stat");
 ok(/Save to my list/.test(html) && /Nothing saved yet/.test(html), "My list hint + save action present");
 
 console.log("\n— accounts + history are wired to Supabase —");
-ok(html.includes('const CLOUD_DEFAULT = { url: "", key: "" };'), "cloud config waits to be filled in (no keys shipped by the generator)");
+ok(html.includes('url: "https://nbtdcxqxfqxwbuowogco.supabase.co"') && /key: "sb_publishable_[A-Za-z0-9_-]+"/.test(html),
+   "the public project URL and publishable key are in place");
 ok(/window\.KATA_SULIT_CLOUD/.test(html), "a page-level override exists for tests and self-hosting");
 ok(html.includes("/auth/v1") && html.includes("/signup?redirect_to=") && html.includes("/token?grant_type=password")
    && html.includes("/recover?redirect_to=") && html.includes('"/user"') && html.includes('"/logout"'),
@@ -287,7 +296,7 @@ ok(html.includes("/rest/v1") && html.includes("/rpc/record_lookup") && html.incl
    "history rows and the record_lookup RPC are wired");
 ok(html.includes("/history?select=") && html.includes("last_seen.desc,word.asc") && html.includes("limit=\" + HISTORY_PAGE"),
    "history is read newest-lookup-first with paging");
-ok(html.includes("apikey") && html.includes("Bearer "), "the anon key and the user's access token travel as headers");
+ok(html.includes("apikey") && html.includes("Bearer "), "the publishable key and the user's access token travel as headers");
 ok(!/service_role/.test(html), "no service-role key anywhere in the page");
 ok(/id="authModal"/.test(html) && /id="authBtn"/.test(html) && /id="signOutBtn"/.test(html) && /id="authEmail"/.test(html)
    && /id="authPass"/.test(html) && /id="authPass2"/.test(html) && /id="forgotBtn"/.test(html), "sign in / sign up / reset dialog present");

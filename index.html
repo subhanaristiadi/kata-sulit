@@ -708,14 +708,22 @@ function today() { return new Date().toISOString().slice(0, 10); }
 
 /* ============ accounts: cloud config + links from emails ============ */
 /* A Supabase project answers two questions: where it lives, and which public
-   key identifies it. Both are safe to ship in a page — row-level security is
-   what keeps one reader's history away from another's. Leave them empty and
-   the app runs without accounts, exactly as before (My list stays local). */
-const CLOUD_DEFAULT = { url: "", key: "" };
+   key identifies it. Both are safe to ship in a page — the publishable (anon)
+   key only names the project, and row-level security is what keeps one
+   reader's history away from another's. Replace both values to point a fork at
+   its own project; set them empty and the app runs without accounts, exactly
+   as before (My list stays local). */
+const CLOUD_DEFAULT = {
+  url: "https://nbtdcxqxfqxwbuowogco.supabase.co",
+  key: "sb_publishable_6rV15UwWZvKQWP9emaewPg_LKBqYLBX"
+};
 function cloudCfg() {
-  const ext = (typeof window !== "undefined" && window.KATA_SULIT_CLOUD) || {};
-  const url = String(ext.url || CLOUD_DEFAULT.url || "").trim().replace(/\/+$/, "");
-  const key = String(ext.key || CLOUD_DEFAULT.key || "").trim();
+  const ext = typeof window !== "undefined" ? window.KATA_SULIT_CLOUD : null;
+  // an explicit window.KATA_SULIT_CLOUD replaces the shipped values, which is
+  // how the tests point the page at a stand-in project (or turn it off)
+  const src = ext && typeof ext === "object" ? ext : CLOUD_DEFAULT;
+  const url = String(src.url || "").trim().replace(/\/+$/, "");
+  const key = String(src.key || "").trim();
   return url && key ? { url: url, key: key } : null;
 }
 
