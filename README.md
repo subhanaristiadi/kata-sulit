@@ -8,7 +8,8 @@ Sign in and every lookup you make is kept in your account, opens newest-first on
 any device, and the whole history downloads in one click as a real Excel
 workbook.
 
-**Live app:** <https://subhanaristiadi.github.io/kata-sulit/>
+**Live app:** <https://subhanaristiadi.github.io/kata-sulit/> — already pointed at the
+app's Supabase project, so **Sign in** works there today.
 
 Open `index.html` by double-clicking it. No build step, no server, no
 dependencies, no framework, no CDN.
@@ -66,7 +67,7 @@ account history.
 | **Reset your password** | *Forgot password?*: enter the email, open the reset link it sends, choose a new password in the dialog that opens, and you stay signed in. |
 | **History** | Every word the app resolves for you while you are signed in — including a word answered from the cache — becomes one history row: word, category, Indonesian translation, example sentence, definition, pronunciation, which translator answered, how many times you looked it up, and when you first and last looked it up. Looking the same word up again updates its content, adds to the count and moves it to the top. |
 | **Remove from history** | Open a history word and use *Remove from history*: the row disappears at once and is deleted from the database. If the server cannot be told, the row is put back and a message says so. |
-| **Download Excel** | The *Excel* button in the list header re-reads the history from the account first, then builds and downloads the file in the page. Nothing is uploaded to a third party and nothing is generated server-side. |
+| **Download Excel** | The *Excel* button in the list header — shown once the history has something in it — re-reads the history from the account first, then builds and downloads the file in the page. Nothing is uploaded to a third party and nothing is generated server-side. |
 | **Offline** | Lookups need the network, as always. A lookup that cannot be recorded is queued on the device and sent the next time the page is online, you sign in, or you look another word up. A removal is applied at once; if the server refuses it, the row comes back and a message says so. The account history is also cached as a snapshot, so a signed-in page opens with content even before the server answers. |
 
 ### The Excel file
@@ -135,6 +136,10 @@ project; the steps below are what to do for a fork or a fresh project.
    Auth → SMTP** (any SMTP provider works), or turn **Confirm email** off under
    **Authentication → Providers → Email** so accounts can sign in immediately
    without a confirmation message. Password reset always needs real mail.
+
+   Do not take this on trust: a sign-up from a new address is accepted, the app
+   says the confirmation link is on its way, and with the built-in mailer the
+   message never arrives — the project's own settings have to make it true.
 5. **Point the page at the project.** The live build already carries this
    project's two public values at the top of the script in `index.html`:
 
@@ -261,6 +266,14 @@ node tests/xlsx-sample.js             # writes tmp/history-sample.xlsx from the 
 choosing the endpoints: the first prints what each API returns for a word, the
 second tells you whether a given endpoint allows requests from a `file://`
 page.
+
+Beyond the suites, the live project was exercised once end to end: signing in on
+<https://subhanaristiadi.github.io/kata-sulit/> with a real account, looking
+`arduous` and `meticulous` up for real and watching both rows appear in
+`public.history` (the repeat lookup took `times` from 1 to 2), downloading the
+workbook and reading its sheet, removing `arduous` and seeing the server drop
+that row, signing out, then opening the page in a fresh browser profile and
+finding `meticulous` still in the history.
 
 The browser suites need Chrome at
 `C:\Program Files\Google\Chrome\Application\chrome.exe`; adjust the `CHROME`
