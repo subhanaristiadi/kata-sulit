@@ -139,7 +139,9 @@ project; the steps below are what to do for a fork or a fresh project.
 
    Do not take this on trust: a sign-up from a new address is accepted, the app
    says the confirmation link is on its way, and with the built-in mailer the
-   message never arrives — the project's own settings have to make it true.
+   message never arrives — the project's own settings have to make it true. The
+   live project has custom SMTP configured (Gmail, sender *Kata Sulit*), so its
+   confirmation and reset mail reaches any address.
 5. **Point the page at the project.** The live build already carries this
    project's two public values at the top of the script in `index.html`:
 
@@ -273,7 +275,12 @@ Beyond the suites, the live project was exercised once end to end: signing in on
 `public.history` (the repeat lookup took `times` from 1 to 2), downloading the
 workbook and reading its sheet, removing `arduous` and seeing the server drop
 that row, signing out, then opening the page in a fresh browser profile and
-finding `meticulous` still in the history.
+finding `meticulous` still in the history. A second run did the whole email
+round trip with a disposable inbox: create the account (signed in at once), ask
+for a reset link, receive *Reset your password* from the project's own SMTP,
+open the link and land in *Choose a new password* with the token stripped from
+the address bar, save the new password, then sign in with it while the old one
+is refused.
 
 The browser suites need Chrome at
 `C:\Program Files\Google\Chrome\Application\chrome.exe`; adjust the `CHROME`
