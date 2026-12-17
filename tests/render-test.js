@@ -199,7 +199,7 @@ const API = `
     renderList, renderChips, renderDetail, listRows, rebuildList, renderAccount,
     lookupOnline, queueLookup, loadWord, lookUpNow, selectSaved, clearSearch,
     saveEntry, removeSavedWord, rebuildSaved, isSaved,
-    composeEntry, pickMeanings, netKey, cacheGet, cachePut, loadSaved,
+    composeEntry, pickMeanings, netKey, cacheGet, cachePut, loadSaved, googleMeaningUrl,
     highlight, slug, fmtDate, timestamp, escapeHtml, titleCase, readHash, writeHash,
     cloudCfg, readParams, parseAuthRedirect, authMessage, sessionFrom, loadSession, saveSession,
     jwtClaims, rowTs, localStamp, fmtStamp, xmlEsc, crc32, zipStore, buildXlsx,
@@ -521,6 +521,38 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   ok(app.state.net.status === "ok", "multi-word lookup resolved", app.state.net.status);
   ok(/kenakan sabuk pengaman/.test(D()), "an echoed translation falls through to the next source");
   ok(/class="pill cat-verb"/.test(D()), "the phrase is categorised by its part of speech");
+
+  /* ------------------------------------------------------------------ */
+  console.log("\n-- a word with no translation at all --");
+  route({
+    dict: () => dictRes("abundant", "adjective", "Fully sufficient; found in copious supply.",
+      "With their magical words they bring forth the abundant images of creation."),
+    mem: () => memRes("abundant"),                   // an echo is not a translation
+    gtx: () => gtxRes("abundant")                    // and neither is the second echo
+  });
+  type("abundant");
+  fireTimers();
+  await settle();
+  ok(app.state.net.status === "ok", "the lookup still resolves", app.state.net.status);
+  ok(app.state.net.entry.tr === "", "with no translation on the entry", app.state.net.entry.tr);
+  ok(/class="translation none"/.test(D()), "the card says the translation is missing");
+  const link = D().slice(D().indexOf('class="fallback"'), D().indexOf('class="fallback"') + 600);
+  ok(/href="https:\/\/www\.google\.com\/search\?q=abundant\+meaning\+in\+bahasa&amp;ie=UTF-8"/.test(link),
+     "a Google search for the word is offered", link);
+  ok(/target="_blank"/.test(link) && /rel="noopener"/.test(link), "the link opens in a new tab, safely");
+  ok(/Search Google for “abundant meaning in bahasa”/.test(link), "and says what it will search for", link);
+  ok(app.googleMeaningUrl("buckle up") === "https://www.google.com/search?q=buckle+up+meaning+in+bahasa&ie=UTF-8",
+     "a phrase is joined with +", app.googleMeaningUrl("buckle up"));
+  ok(app.googleMeaningUrl("") === "", "an empty word makes no link");
+  route({
+    dict: () => dictRes("serene", "adjective", "Calm and peaceful.", "A serene morning."),
+    mem: () => memRes("tenang")
+  });
+  type("serene");
+  fireTimers();
+  await settle();
+  ok(/<p class="translation">tenang<\/p>/.test(D()), "a translated word still renders its translation");
+  ok(!/gsearch/.test(D()) && !/class="fallback"/.test(D()), "and offers no Google link");
 
   /* ------------------------------------------------------------------ */
   console.log("\n-- debounce --");

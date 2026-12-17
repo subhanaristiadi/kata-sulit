@@ -440,6 +440,21 @@ html[data-theme="dark"] .badge.live{color:#5ecfa8;border-color:color-mix(in srgb
   margin:0 0 22px;padding:0;border:0;background:none;box-shadow:none;
   font-weight:400;letter-spacing:0;line-height:1.5;
 }
+/* no translation came back: the dead end offers a way out */
+.fallback{margin:0 0 18px}
+.fallback .translation.none{margin:0 0 9px}
+.gsearch{
+  display:inline-flex;align-items:center;gap:7px;max-width:100%;
+  padding:7px 13px;border-radius:8px;
+  border:1px solid var(--line-2);background:var(--panel);
+  font-size:12.5px;font-weight:600;line-height:1.35;color:var(--ink-2);
+  text-decoration:none;box-shadow:var(--shadow-sm);
+  transition:background .15s,color .15s,border-color .15s;
+}
+.gsearch:hover{background:var(--sunken);color:var(--ink);border-color:var(--ink-3)}
+.gsearch:active{transform:scale(.98)}
+.gsearch svg{flex-shrink:0;width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.gsearch span{overflow-wrap:anywhere}
 
 .card-foot{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
@@ -2087,6 +2102,13 @@ function wireCopyBtn(btn, e) {
   });
 }
 
+/* a word the translator could not answer still has somewhere to go: a Google
+   search for "<word> meaning in bahasa" */
+function googleMeaningUrl(word) {
+  const q = String(word || "").trim().split(/\s+/).filter(Boolean).map(encodeURIComponent).join("+");
+  return q ? `https://www.google.com/search?q=${q}+meaning+in+bahasa&ie=UTF-8` : "";
+}
+
 /* mode: "saved" (a word in My list) · "history" (a row of the account's
    history) · "live" (just looked up) · "cached" */
 function renderCard(e, mode) {
@@ -2110,9 +2132,17 @@ function renderCard(e, mode) {
       </span>
     </li>`).join("");
 
+  const trWord = e.head || e.key || "";
+  const trUrl = e.tr ? "" : googleMeaningUrl(trWord);
   const translation = e.tr
     ? `<p class="translation">${escapeHtml(e.tr)}</p>`
-    : `<p class="translation none">No Indonesian translation found for this word.</p>`;
+    : `<div class="fallback">
+        <p class="translation none">No Indonesian translation found for this word.</p>
+        ${trUrl ? `<a class="gsearch" href="${escapeHtml(trUrl)}" target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+          <span>Search Google for “${escapeHtml(trWord)} meaning in bahasa”</span>
+        </a>` : ""}
+      </div>`;
 
   const example = e.ex
     ? `<blockquote class="example"><span class="q">“</span>${highlight(e.ex, e.head)}<span class="q">”</span></blockquote>`
