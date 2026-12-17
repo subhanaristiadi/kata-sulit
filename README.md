@@ -30,7 +30,7 @@ kata-sulit/
 | | |
 |---|---|
 | **Search** | Type an English word. The lookup starts as soon as you pause for half a second, or immediately on `Enter`. |
-| **Translation** | The Indonesian translation, via MyMemory; if MyMemory has nothing usable, Google's translate endpoint answers instead. When neither answers, the card says so and offers a Google search for *<word> meaning in bahasa*. |
+| **Translation** | The Indonesian translation: MyMemory and Google's translate endpoint are both asked, and Google's dictionary (`dt=bd`) adds part-of-speech glosses for single words. Echoes, sentence-like answers and a lone MyMemory answer that Google only echoes are rejected; the best source wins. When none is usable, the card says so and offers a Google search for *<word> meaning in bahasa*. |
 | **Example sentence** | Taken from the dictionary entry, with the headword marked. |
 | **Category** | The part of speech the dictionary reports — Noun, Verb, Adjective, Adverb, and the rest. A multi-word lookup with no entry becomes *Phrase*. |
 | **Meaning** | Up to three definitions, one per part of speech, plus a few synonyms. |
@@ -93,8 +93,8 @@ library, no CDN and no server involved. Readers that open `.xlsx` directly
 | Source | What it is used for |
 |---|---|
 | [Free Dictionary API](https://dictionaryapi.dev/) (`api.dictionaryapi.dev`) | definition, part of speech, example, pronunciation, synonyms. Based on Wiktionary, CC BY-SA 3.0. |
-| [MyMemory](https://mymemory.translated.net/) (`api.mymemory.translated.net`) | the Indonesian translation. |
-| `translate.googleapis.com` | fallback translation when MyMemory returns an error message or simply echoes the English word back. |
+| [MyMemory](https://mymemory.translated.net/) (`api.mymemory.translated.net`) | one of the two translation sources compared on every lookup. |
+| `translate.googleapis.com` | the second translation source, plus its dictionary (`dt=bd`) for single words; a dictionary gloss matching the dictionary's part of speech wins over the sentence translators. |
 | Your Supabase project | accounts and your history rows — only when configured and you are signed in. |
 
 All endpoints are called straight from the page; there is no proxy. If one is
@@ -196,7 +196,7 @@ refuses to store anything.
 | Key | Holds |
 |---|---|
 | `kataSulit.saved` | the words in My list (signed out) |
-| `kataSulit.cache` | recent lookups (newest 400, oldest evicted) |
+| `kataSulit.cache.v2` | recent lookups (newest 400, oldest evicted); the older `kataSulit.cache` is ignored after the translation check changed |
 | `kataSulit.theme` | `light` or `dark` |
 | `kataSulit.session` | the account session — access and refresh tokens, expiry, user id and email |
 | `kataSulit.history` | a snapshot of the account history, so a signed-in page opens with content before the server answers |
@@ -258,7 +258,7 @@ node tests/xlsx-sample.js             # writes tmp/history-sample.xlsx from the 
 |---|---|
 | `verify.js` | No word list is left in the file; search normalisation, date formatting, HTML tidying, meaning picking, entry composition, highlighting, slugs, the ZIP/CRC-32 writer and the OOXML parts all behave; one script block, one style block, no remote assets; no Google Sheets links; the auth redirect parser splits tokens, errors and PKCE codes correctly; the Supabase endpoints and query strings are the expected ones. |
 | `audit.js` | The script parses; CSS braces and custom properties are sound; every `$("#id")` target exists; storage calls are guarded; every external link is a known attribution page; all network traffic funnels through a **single** `fetch(` call site; UTF-8 and typography are clean. |
-| `render-test.js` | Boots the real script against a stub DOM/network: empty list, debounce, skeleton, cache hit, save/remove, chips, filter self-healing, sorting, deep links, not-found vs. transport error, offline and back online, translator fallback and echo rejection, the Google search offered when no translation comes back, escaping, copy, corrupted stores, cache bound, and the whole account flow — sign in, history load, lookup recorded through the RPC, remove with rollback, export, sign out, recovery link, dead link, PKCE link, expired-token refresh, outbox retry. |
+| `render-test.js` | Boots the real script against a stub DOM/network: empty list, debounce, skeleton, cache hit, save/remove, chips, filter self-healing, sorting, deep links, not-found vs. transport error, offline and back online, translator comparison and quality filtering, echo rejection, the Google search offered when no translation comes back, escaping, copy, corrupted stores, cache bound, and the whole account flow — sign in, history load, lookup recorded through the RPC, remove with rollback, export, sign out, recovery link, dead link, PKCE link, expired-token refresh, outbox retry. |
 | `cloud-e2e.js` | Serves the real `index.html` from a Node origin that also answers the GoTrue and PostgREST paths, points `window.KATA_SULIT_CLOUD` at it, and drives headless Chrome over the DevTools protocol through the same pages a reader sees: sign in, load history, look a word up (dictionary and translator answered inside the page), remove a word, download the Excel file and inspect its bytes, sign out; then a recovery link, a dead link, a PKCE link and a seeded expired session that refreshes itself. 78 checks. |
 | `live-e2e.js` | In headless Chrome against the real APIs: boots with an empty list, performs a *genuine* lookup of `arduous`, saves it, reloads the page in the same profile and checks that the word, its translation, definition, example and category all came back from `localStorage` — and that opening it needs no request. |
 | `capture.js` | Re-renders the nine screenshots, and checks the dumped DOM of each shot so a "result" screenshot can never quietly be an error card or a skeleton. |
@@ -291,11 +291,18 @@ Node 22+'s built-in `fetch` and `WebSocket`. `cloud-e2e.js` is entirely offline.
 
 ## Implementation notes
 
-- **One request pair per lookup.** The dictionary and the translator are asked
-  in parallel with `Promise.allSettled`, so a 404 from the dictionary (a real
+- **The dictionary and every translation source are asked in parallel.** A
+  single-word lookup asks MyMemory, Google Translate (`dt=t`) and Google
+  Dictionary (`dt=bd`) alongside the dictionary; a phrase skips `dt=bd`. The
+  calls go through `Promise.allSettled`, so a 404 from the dictionary (a real
   "not found") stays distinct from a rejected request (a retryable failure).
-- **Echo rejection.** A translation identical to the query is discarded — that is
-  how MyMemory answers words it does not know — and the next translator is tried.
+- **Translation quality is checked across sources.** A gloss matching the
+  dictionary's part of speech wins; agreeing translators keep MyMemory's
+  phrasing; a descriptive gloss is preferred for a single word. Echoes
+  (including spaced ones such as `on line` for `online`), error messages,
+  terminal periods and sentence-length answers are discarded. When Google only
+  echoes a word, a lone MyMemory gloss is not trusted, so `internet` offers the
+  Google search instead of a wrong translation.
 - **Stale answers are dropped.** Every lookup takes a sequence number; a reply
   from a query the reader has already moved on from is ignored.
 - **The wait is local, the answer is not.** The 550 ms debounce only delays the

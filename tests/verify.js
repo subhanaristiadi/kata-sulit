@@ -20,7 +20,7 @@ const end = html.indexOf("/* ============ state ============ */");
 if (start < 0 || end < 0) { console.error("EXTRACT FAIL"); process.exit(1); }
 const block = html.slice(start, end);
 
-const api = new Function(block + "\nreturn {escapeHtml,escapeRegExp,highlight,slug,fmtDate,timestamp,titleCase,decodeEntities,tidy,sameWord,netKey,pickMeanings,composeEntry,readParams,parseAuthRedirect,authMessage,jwtClaims,rowTs,localStamp,fmtStamp,xmlEsc,utf8Bytes,crc32,zipStore,buildXlsx,cloudCfg};")();
+const api = new Function(block + "\nreturn {escapeHtml,escapeRegExp,highlight,slug,fmtDate,timestamp,titleCase,decodeEntities,tidy,sameWord,netKey,pickMeanings,composeEntry,chooseTranslation,readParams,parseAuthRedirect,authMessage,jwtClaims,rowTs,localStamp,fmtStamp,xmlEsc,utf8Bytes,crc32,zipStore,buildXlsx,cloudCfg};")();
 
 console.log("\n— no built-in word list —");
 ok(!/\bRAW\b/.test(html), "no RAW sheet rows in the file");
@@ -106,6 +106,43 @@ ok(api.composeEntry("x", { meanings: [{ pos: "exclamation", def: "d" }] }, null)
 ok(api.composeEntry("run", { meanings: [{ pos: "verb", def: "d" }] }, null).cat === "Verb", "verb category");
 ok(api.composeEntry("run", { meanings: [{ pos: "noun", def: "d" }] }, null).cat === "Noun", "noun category");
 ok(api.composeEntry("run", { meanings: [{ pos: "adverb", def: "d" }] }, null).cat === "Adverb", "adverb category");
+
+console.log("\n— choosing a translation —");
+const trDict = pos => ({ meanings: [{ pos }] });
+const pick = (word, src, pos) => api.chooseTranslation(word, src, trDict(pos));
+ok(pick("internet", { mem: "Lembur", gtx: "Internet", gdict: [{ pos: "noun", tr: "Internet" }] }, "noun") === null,
+   "a lone MyMemory answer is rejected when Google only echoes");
+const facadePick = pick("facade", { mem: "bangunannya.", gtx: "fasad", gdict: [{ pos: "noun", tr: "muka bangunan" }] }, "noun");
+ok(facadePick && facadePick.tr === "muka bangunan" && facadePick.via === "Google Dictionary",
+   "a sentence-like MyMemory answer loses to the dictionary gloss", facadePick);
+const startupPick = pick("startup", { mem: "Awalan", gtx: "rintisan", gdict: [{ pos: "verb", tr: "memulai" }] }, "noun");
+ok(startupPick && startupPick.tr === "rintisan" && startupPick.via === "Google Translate",
+   "Google wins when the dictionary gloss is a different part of speech", startupPick);
+const ughPick = pick("ugh", { mem: "ugh", gtx: "ya", gdict: [{ pos: "interjection", tr: "Eh!" }] }, "interjection");
+ok(ughPick && ughPick.tr === "Eh!" && ughPick.via === "Google Dictionary",
+   "the interjection gloss beats a literal translation", ughPick);
+const serendipityPick = pick("serendipity", { mem: "kebetulan yang indah", gtx: "keberuntungan", gdict: [] }, "noun");
+ok(serendipityPick && serendipityPick.tr === "kebetulan yang indah" && serendipityPick.via === "MyMemory",
+   "a descriptive MyMemory gloss for one word stays accepted", serendipityPick);
+const phrasePick = pick("buckle up", { mem: "kenakan sabuk pengaman", gtx: "kencangkan sabuk pengaman", gdict: null }, "verb");
+ok(phrasePick && phrasePick.tr === "kenakan sabuk pengaman" && phrasePick.via === "MyMemory",
+   "a valid phrase translation stays accepted", phrasePick);
+ok(pick("online", { mem: "online", gtx: "on line", gdict: [] }, "adjective") === null,
+   "a spaced echo such as 'on line' is rejected");
+ok(pick("hotel", { mem: "hotel", gtx: "hotel", gdict: [{ pos: "noun", tr: "rumah penginapan" }] }, "noun") === null,
+   "when both translators echo the word, a dictionary gloss does not override the echo rule");
+const hmmPick = pick("hmm", { mem: "jmm", gtx: "Hmm", gdict: [{ pos: "interjection", tr: "Sih!" }] }, "interjection");
+ok(hmmPick && hmmPick.tr === "Sih!" && hmmPick.via === "Google Dictionary",
+   "a Google-only echo still lets the matching dictionary gloss through", hmmPick);
+ok(pick("c est la vie", { mem: "c'est la vie.", gtx: "Ini adalah pemandangan yang indah", gdict: null }, "") === null,
+   "a full sentence instead of a phrase translation is rejected");
+const arduousPick = pick("arduous", { mem: "sulit", gtx: "sulit", gdict: [{ pos: "adjective", tr: "sulit" }] }, "adjective");
+ok(arduousPick && arduousPick.tr === "sulit" && arduousPick.via === "MyMemory",
+   "an agreeing common-word translation stays accepted", arduousPick);
+const resumePick = pick("resume", { mem: "Lanjutkan", gtx: "melanjutkan",
+  gdict: [{ pos: "noun", tr: "ringkasan" }, { pos: "verb", tr: "menyimpulkan" }] }, "verb");
+ok(resumePick && resumePick.tr === "Lanjutkan" && resumePick.via === "MyMemory",
+   "agreeing translators keep MyMemory's phrasing", resumePick);
 
 console.log("\n— example highlighting —");
 ok(api.highlight("The nasty weather made our trip unpleasant.", "nasty").includes("<mark>nasty</mark>"), "highlights headword");

@@ -1028,7 +1028,7 @@ function buildXlsx(rows) {
 }
 
 /* ============ storage (guarded: file:// + private mode safe) ============ */
-const CACHE_KEY = "kataSulit.cache";
+const CACHE_KEY = "kataSulit.cache.v2";   // v2: translations are now checked across sources
 const SAVED_KEY = "kataSulit.saved";
 const CACHE_MAX = 400;
 
@@ -1049,7 +1049,8 @@ function loadSaved() {
 const NET = {
   dict: w => "https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(w),
   mem:  w => "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(w) + "&langpair=en%7Cid",
-  gtx:  w => "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=id&dt=t&q=" + encodeURIComponent(w)
+  gtx:  w => "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=id&dt=t&q=" + encodeURIComponent(w),
+  gdict:w => "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=id&dt=bd&q=" + encodeURIComponent(w)
 };
 
 function titleCase(s) { return String(s || "").replace(/\b[a-z]/g, c => c.toUpperCase()); }
@@ -1156,27 +1157,123 @@ async function fetchDefinitions(word) {
 }
 
 const BAD_TRANSLATION = /^(PLEASE SELECT|MYMEMORY WARNING|INVALID|AUTH|QUERY LENGTH|NO QUERY|HAS BEEN)/i;
+const MAX_GLOSS_WORDS = 4;
 
+function translationKey(s) {
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+function translationWords(s) {
+  const k = translationKey(s);
+  return k ? k.split(" ").length : 0;
+}
+function isEchoTranslation(t, word) {
+  if (sameWord(t, word)) return true;
+  const strip = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "");
+  return !!strip(t) && strip(t) === strip(word);
+}
+
+/* a usable gloss: not an error message, not an echo (including "on line"
+   for "online"), not a sentence instead of a translation */
+function cleanTranslation(t, word) {
+  const s = tidy(t);
+  if (!s || BAD_TRANSLATION.test(s) || /^10[45]\d\d$/.test(s)) return "";
+  if (isEchoTranslation(s, word)) return "";
+  if (translationWords(s) > MAX_GLOSS_WORDS || /\.$/.test(s)) return "";
+  return s;
+}
+
+async function translateMyMemory(word) {
+  const r = await getJSON(NET.mem(word));
+  const d = r.data && r.data.responseData;
+  return d && typeof d.translatedText === "string" ? tidy(d.translatedText) : "";
+}
+
+async function translateGoogle(word) {
+  const r = await getJSON(NET.gtx(word));
+  const segs = r.data && r.data[0];
+  if (!Array.isArray(segs)) return "";
+  let t = "";
+  for (const s of segs) if (s && typeof s[0] === "string") t += s[0];
+  return tidy(t);
+}
+
+/* Google's dictionary (dt=bd): several glosses per part of speech. */
+async function fetchGoogleDictionary(word) {
+  const r = await getJSON(NET.gdict(word));
+  const entries = r.data && Array.isArray(r.data[1]) ? r.data[1] : [];
+  const out = [];
+  for (const e of entries) {
+    if (!Array.isArray(e)) continue;
+    const pos = tidy(e[0]).toLowerCase();
+    const terms = Array.isArray(e[1]) ? e[1] : [];
+    for (const t of terms) {
+      const s = tidy(typeof t === "string" ? t : t && t[0]);
+      if (s) out.push({ pos, tr: s });
+    }
+  }
+  return out;
+}
+
+/* both machine translators are asked in parallel; a single word also asks
+   Google's dictionary for glosses per part of speech */
 async function fetchTranslation(word) {
-  try {
-    const r = await getJSON(NET.mem(word));
-    const d = r.data && r.data.responseData;
-    const t = d && typeof d.translatedText === "string" ? tidy(d.translatedText) : "";
-    // a translator that just echoes the input hasn't translated anything
-    if (t && !BAD_TRANSLATION.test(t) && !/^10[45]\d\d$/.test(t) && !sameWord(t, word)) {
-      return { tr: t, via: "MyMemory" };
+  const single = !/\s/.test(word);
+  const jobs = [translateMyMemory(word), translateGoogle(word)];
+  if (single) jobs.push(fetchGoogleDictionary(word));
+  const [mem, gtx, gdict] = await Promise.allSettled(jobs);
+  return {
+    mem: mem.status === "fulfilled" ? mem.value : null,
+    gtx: gtx.status === "fulfilled" ? gtx.value : null,
+    gdict: gdict && gdict.status === "fulfilled" ? gdict.value : null
+  };
+}
+
+function translationAgree(a, b) {
+  const x = translationKey(a), y = translationKey(b);
+  if (!x || !y) return false;
+  return x === y || (x.length >= 3 && y.includes(x)) || (y.length >= 3 && x.includes(y));
+}
+
+/* decide between the raw answers: dictionary gloss matching the dictionary's
+   part of speech first, then consensus, then the more descriptive gloss */
+function chooseTranslation(word, sources, dict) {
+  const src = sources || {};
+  const mem = cleanTranslation(src.mem, word);
+  const gtx = cleanTranslation(src.gtx, word);
+  const rawDict = Array.isArray(src.gdict) ? src.gdict : [];
+  const gdict = [];
+  for (const c of rawDict) {
+    const t = cleanTranslation(c && c.tr, word);
+    if (t && !gdict.some(g => translationAgree(g.tr, t))) {
+      gdict.push({ pos: tidy(c.pos).toLowerCase(), tr: t });
     }
-  } catch {}
-  try {
-    const r = await getJSON(NET.gtx(word));
-    const segs = r.data && r.data[0];
-    if (Array.isArray(segs)) {
-      let t = "";
-      for (const s of segs) if (s && typeof s[0] === "string") t += s[0];
-      t = tidy(t);
-      if (t && !sameWord(t, word)) return { tr: t, via: "Google Translate" };
-    }
-  } catch {}
+  }
+  const gtxEcho = !!src.gtx && isEchoTranslation(src.gtx, word);
+  const memEcho = !!src.mem && isEchoTranslation(src.mem, word);
+  const gdictEcho = rawDict.some(c => c && isEchoTranslation(c.tr, word));
+  if (memEcho && gtxEcho) return null;             // both echoed: the word stays untranslated
+  const dictPos = ((dict && dict.meanings) || []).map(m => m && m.pos).filter(Boolean);
+  const posMatch = dictPos.length
+    ? (gdict.find(c => c.pos === dictPos[0]) || gdict.find(c => dictPos.includes(c.pos)))
+    : null;
+
+  if (mem && gtx && translationAgree(mem, gtx)) return { tr: mem, via: "MyMemory" };
+  if (posMatch) return { tr: posMatch.tr, via: "Google Dictionary" };
+
+  if (mem && gtx) {
+    const mw = translationWords(mem), gw = translationWords(gtx);
+    if (mw > gw && mw <= MAX_GLOSS_WORDS) return { tr: mem, via: "MyMemory" };
+    if (gw > mw && gw <= MAX_GLOSS_WORDS) return { tr: gtx, via: "Google Translate" };
+    if (/\s/.test(word)) return { tr: mem, via: "MyMemory" };
+    return { tr: gtx, via: "Google Translate" };
+  }
+  if (mem) {
+    if (gdict.length) return { tr: gdict[0].tr, via: "Google Dictionary" };
+    if (gtxEcho || gdictEcho) return null;
+    return { tr: mem, via: "MyMemory" };
+  }
+  if (gtx) return { tr: gtx, via: "Google Translate" };
+  if (gdict.length) return { tr: gdict[0].tr, via: "Google Dictionary" };
   return null;
 }
 
@@ -1259,7 +1356,7 @@ async function lookupOnline(raw) {
     const dict = pair[0].status === "fulfilled" ? pair[0].value : null;
     const dictFailed = pair[0].status === "rejected";
     const got = pair[1].status === "fulfilled" ? pair[1].value : null;
-    const tr = got && !sameWord(got.tr, key) ? got : null;
+    const tr = got ? chooseTranslation(key, got, dict) : null;
 
     if (!dict && !tr) {
       if (dictFailed) {
@@ -2108,6 +2205,14 @@ function googleMeaningUrl(word) {
   const q = String(word || "").trim().split(/\s+/).filter(Boolean).map(encodeURIComponent).join("+");
   return q ? `https://www.google.com/search?q=${q}+meaning+in+bahasa&ie=UTF-8` : "";
 }
+function googleSearchLink(word) {
+  const url = googleMeaningUrl(word);
+  if (!url) return "";
+  return `<a class="gsearch" href="${escapeHtml(url)}" target="_blank" rel="noopener">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+    <span>Search Google for “${escapeHtml(word)} meaning in bahasa”</span>
+  </a>`;
+}
 
 /* mode: "saved" (a word in My list) · "history" (a row of the account's
    history) · "live" (just looked up) · "cached" */
@@ -2133,15 +2238,11 @@ function renderCard(e, mode) {
     </li>`).join("");
 
   const trWord = e.head || e.key || "";
-  const trUrl = e.tr ? "" : googleMeaningUrl(trWord);
   const translation = e.tr
     ? `<p class="translation">${escapeHtml(e.tr)}</p>`
     : `<div class="fallback">
         <p class="translation none">No Indonesian translation found for this word.</p>
-        ${trUrl ? `<a class="gsearch" href="${escapeHtml(trUrl)}" target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6"/><path d="m20 4-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
-          <span>Search Google for “${escapeHtml(trWord)} meaning in bahasa”</span>
-        </a>` : ""}
+        ${googleSearchLink(trWord)}
       </div>`;
 
   const example = e.ex
@@ -2184,8 +2285,8 @@ function renderCard(e, mode) {
         <p class="attrib">
           Definition from the <a href="https://dictionaryapi.dev/" target="_blank" rel="noopener">Free Dictionary API</a>
           (Wiktionary, CC BY-SA 3.0); translation from
-          <a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a>,
-          or Google Translate when MyMemory has nothing to offer.
+          <a href="https://mymemory.translated.net/" target="_blank" rel="noopener">MyMemory</a>
+          or Google Translate (including its dictionary).
         </p>
       </div>
 
@@ -2246,9 +2347,10 @@ function renderNet() {
   }
 
   if (n.status === "notfound") {
+    const gLink = googleSearchLink(n.word);
     netNotice("search", `No entry for “${n.word}”`,
       "Neither the dictionary nor the translator recognised that word. Check the spelling, or try the base form of the word.",
-      '<div class="acts2"><button class="btn" id="retryBtn">Try again</button></div>');
+      `<div class="acts2"><button class="btn" id="retryBtn">Try again</button>${gLink}</div>`);
     const b = $("#retryBtn");
     if (b) b.addEventListener("click", () => lookupOnline(n.word));
     return;

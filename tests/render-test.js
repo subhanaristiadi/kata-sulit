@@ -247,7 +247,7 @@ const C = () => el("#chips").innerHTML;
 const rows = () => (L().match(/class="row(?:\s[^"]*)?"/g) || []).length;
 const type = v => { el("#q").value = v; el("#q")._ev.input(); };
 const press = k => el("#q")._ev.keydown({ key: k, preventDefault() {} });
-const cacheStore = () => JSON.parse(seam.localStorage._d["kataSulit.cache"] || "{}");
+const cacheStore = () => JSON.parse(seam.localStorage._d["kataSulit.cache.v2"] || "{}");
 const savedStore = () => JSON.parse(seam.localStorage._d["kataSulit.saved"] || "[]");
 
 const dictRes = (word, pos, def, example, extra = {}) => jsonRes([{
@@ -261,13 +261,17 @@ const dictRes = (word, pos, def, example, extra = {}) => jsonRes([{
 }]);
 const memRes = t => jsonRes({ responseData: { translatedText: t } });
 const gtxRes = t => jsonRes([[ [t, "x"] ]]);
+const gdictRes = entries => jsonRes([null, entries, "en"]);
 const dict404 = () => jsonRes({ title: "No Definitions Found" }, 404);
 
 function route(map = {}) {
   fetchHandler = (url, init = {}) => {
     if (/api\.dictionaryapi\.dev/.test(url)) return map.dict ? map.dict(url, init) : dict404();
     if (/api\.mymemory\.translated\.net/.test(url)) return map.mem ? map.mem(url, init) : memRes("terjemahan");
-    if (/translate\.googleapis\.com/.test(url)) return map.gtx ? map.gtx(url, init) : gtxRes("google");
+    if (/translate\.googleapis\.com/.test(url)) {
+      if (/[?&]dt=bd(?:&|$)/.test(url)) return map.gdict ? map.gdict(url, init) : jsonRes(null);
+      return map.gtx ? map.gtx(url, init) : gtxRes("");
+    }
     if (/demo-project\.supabase\.co/.test(url) && map.cloud) return map.cloud(url, init);
     return Promise.reject(new Error("unexpected url " + url));
   };
@@ -336,8 +340,10 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   ok(seam.location.hash === "#arduous", "the URL tracks the word", seam.location.hash);
 
   fireTimers();                               // the 550 ms pause
-  ok(calls.length === 2, "one dictionary + one translator request", calls);
+  ok(calls.length === 4, "one dictionary + three translator requests", calls);
   ok(/api\.dictionaryapi\.dev/.test(calls[0]) && /api\.mymemory\.translated\.net/.test(calls[1]), "the expected endpoints");
+  ok(/translate\.googleapis\.com.*dt=t/.test(calls[2]) && /translate\.googleapis\.com.*dt=bd/.test(calls[3]),
+     "Google Translate and Google Dictionary are asked alongside MyMemory", calls);
   await settle();
   ok(app.state.net.status === "ok", "lookup resolved", app.state.net.status);
   ok(/<p class="translation">sulit<\/p>/.test(D()), "translation rendered");
@@ -449,7 +455,20 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   ok(app.state.net.status === "notfound", "unknown word reads as not found", app.state.net.status);
   ok(/No entry for/.test(D()), "notice names the word");
   ok(/id="retryBtn"/.test(D()), "a retry is offered");
+  ok(/href="https:\/\/www\.google\.com\/search\?q=qzxqzx\+meaning\+in\+bahasa&amp;ie=UTF-8"/.test(D()),
+     "the not-found notice offers a Google search", D());
+  ok(/target="_blank"/.test(D()) && /rel="noopener"/.test(D()), "that link opens in a new tab, safely");
+  ok(/Search Google for “qzxqzx meaning in bahasa”/.test(D()), "and says what it will search for");
   ok(cacheStore().qzxqzx === undefined, "a miss is not cached");
+
+  route({ dict: dict404, mem: () => memRes("ice cream"), gtx: () => gtxRes("ice cream") });
+  type("ice cream");
+  fireTimers();
+  await settle();
+  ok(app.state.net.status === "notfound", "a multi-word miss is not found too", app.state.net.status);
+  ok(/href="https:\/\/www\.google\.com\/search\?q=ice\+cream\+meaning\+in\+bahasa&amp;ie=UTF-8"/.test(D()),
+     "a multi-word Google search joins the words with +", D());
+  ok(/Search Google for “ice cream meaning in bahasa”/.test(D()), "the label names the whole phrase");
 
   /* ------------------------------------------------------------------ */
   console.log("\n-- a dead network is a retry card --");
@@ -523,6 +542,70 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   ok(/class="pill cat-verb"/.test(D()), "the phrase is categorised by its part of speech");
 
   /* ------------------------------------------------------------------ */
+  console.log("\n-- translation quality across sources --");
+  route({
+    dict: () => dictRes("internet", "noun", "The global computer network.", "Do you have internet at your place?"),
+    mem: () => memRes("Lembur"),
+    gtx: () => gtxRes("Internet"),
+    gdict: () => gdictRes([["noun", ["Internet"]]])
+  });
+  type("internet");
+  fireTimers();
+  await settle();
+  ok(app.state.net.status === "ok", "internet still resolves", app.state.net.status);
+  ok(app.state.net.entry.tr === "", "a lone MyMemory answer is rejected when Google only echoes", app.state.net.entry.tr);
+  ok(/No Indonesian translation found/.test(D()) && /q=internet\+meaning\+in\+bahasa/.test(D()),
+     "the card offers the Google search instead of a wrong translation", D());
+
+  route({
+    dict: () => dictRes("facade", "noun", "The face of a building.", ""),
+    mem: () => memRes("bangunannya."),
+    gtx: () => gtxRes("fasad"),
+    gdict: () => gdictRes([["noun", ["muka bangunan", "fasad"]]])
+  });
+  type("facade");
+  fireTimers();
+  await settle();
+  ok(app.state.net.entry.tr === "muka bangunan", "the dictionary gloss matching the part of speech wins", app.state.net.entry.tr);
+  ok(app.state.net.entry.trVia === "Google Dictionary", "the winning source is recorded", app.state.net.entry.trVia);
+
+  route({
+    dict: () => dictRes("startup", "noun", "A new company designed for rapid growth.", ""),
+    mem: () => memRes("Awalan"),
+    gtx: () => gtxRes("rintisan"),
+    gdict: () => gdictRes([["verb", ["memulai", "memulakan"]]])
+  });
+  type("startup");
+  fireTimers();
+  await settle();
+  ok(app.state.net.entry.tr === "rintisan", "Google beats a wrong MyMemory gloss when the dictionary's part of speech does not match", app.state.net.entry.tr);
+  ok(app.state.net.entry.trVia === "Google Translate", "and Google Translate is recorded", app.state.net.entry.trVia);
+
+  route({
+    dict: () => dictRes("ugh", "interjection", "Used to express disgust.", "Ugh! The bread has gone moldy."),
+    mem: () => memRes("ugh"),
+    gtx: () => gtxRes("ya"),
+    gdict: () => gdictRes([["interjection", ["Eh!", "Hih!", "Idih!"]]])
+  });
+  type("ugh");
+  fireTimers();
+  await settle();
+  ok(app.state.net.entry.tr === "Eh!", "the interjection gloss wins over a literal 'ya'", app.state.net.entry.tr);
+  ok(app.state.net.entry.trVia === "Google Dictionary", "Google Dictionary is recorded for that answer", app.state.net.entry.trVia);
+
+  route({
+    dict: () => dictRes("serendipity", "noun", "An unplanned fortunate discovery.", ""),
+    mem: () => memRes("kebetulan yang indah"),
+    gtx: () => gtxRes("keberuntungan")
+  });
+  type("serendipity");
+  fireTimers();
+  await settle();
+  ok(app.state.net.entry.tr === "kebetulan yang indah",
+     "a descriptive MyMemory gloss for a single word is still accepted", app.state.net.entry.tr);
+  ok(app.state.net.entry.trVia === "MyMemory", "and attributed to MyMemory", app.state.net.entry.trVia);
+
+  /* ------------------------------------------------------------------ */
   console.log("\n-- a word with no translation at all --");
   route({
     dict: () => dictRes("abundant", "adjective", "Fully sufficient; found in copious supply.",
@@ -567,7 +650,7 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   ok(calls.length === beforeDebounce, "no request while typing continues", calls.length - beforeDebounce);
   fireTimers();
   await settle();
-  ok(calls.length === beforeDebounce + 2, "only the last query was requested", calls.length - beforeDebounce);
+  ok(calls.length === beforeDebounce + 4, "only the last query was requested", calls.length - beforeDebounce);
   ok(/plausible/.test(calls[beforeDebounce]), "the newest query", calls[beforeDebounce]);
   ok(app.state.net.status === "ok", "and it resolved");
 
@@ -587,7 +670,7 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   el("#q").value = "auspicious";
   press("Enter");
   ok(app.state.net.status === "ok", "Enter answers at once from the cache", app.state.net.status);
-  ok(calls.length === beforeDebounce + 2, "Enter on a cached word makes no request", calls.length);
+  ok(calls.length === beforeDebounce + 4, "Enter on a cached word makes no request", calls.length);
 
   /* ------------------------------------------------------------------ */
   console.log("\n-- html escaping --");
@@ -669,7 +752,7 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   console.log("\n-- deep links --");
   app = boot({
     __hash: "#arduous",
-    "kataSulit.cache": {
+    "kataSulit.cache.v2": {
       arduous: { ts: 1, entry: { key: "arduous", head: "arduous", cat: "Adjective", tr: "sulit", ex: "An arduous climb.", def: "", meanings: [], phonetic: "" } }
     }
   });
@@ -680,7 +763,7 @@ const idxOf = re => calls.findIndex(u => re.test(u));
 
   app = boot({
     __hash: "#plausible",
-    "kataSulit.cache": { plausible: { ts: 1, entry: { key: "plausible", head: "plausible", cat: "Adjective", tr: "masuk akal", ex: "", def: "", meanings: [], phonetic: "" } } }
+    "kataSulit.cache.v2": { plausible: { ts: 1, entry: { key: "plausible", head: "plausible", cat: "Adjective", tr: "masuk akal", ex: "", def: "", meanings: [], phonetic: "" } } }
   });
   ok(app.state.net.status === "ok", "an unknown hash with a cache entry opens");
 
@@ -1069,7 +1152,7 @@ const idxOf = re => calls.findIndex(u => re.test(u));
   ok(app.SESSION === null && app.AUTH_MODE === "" && app.state.net === null, "nothing else happens");
   ok(seam.location.href === "file:///app/index.html", "the ?code= is stripped", seam.location.href);
 
-  app = boot({ __cloud: CLOUD, __hash: "#arduous", "kataSulit.cache": { arduous: { ts: 1, entry: { key: "arduous", head: "arduous", cat: "Adjective", tr: "sulit", ex: "An arduous climb.", def: "", meanings: [], phonetic: "" } } } });
+  app = boot({ __cloud: CLOUD, __hash: "#arduous", "kataSulit.cache.v2": { arduous: { ts: 1, entry: { key: "arduous", head: "arduous", cat: "Adjective", tr: "sulit", ex: "An arduous climb.", def: "", meanings: [], phonetic: "" } } } });
   ok(app.state.net && app.state.net.status === "ok" && app.AUTH_MODE === "", "a plain #word deep link still opens the word with accounts on");
 
   /* ------------------------------------------------------------------ */

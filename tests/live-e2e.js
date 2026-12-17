@@ -150,7 +150,7 @@ const got = load(`
   out.push("cached=" + (cached ? "yes" : "no"));
   out.push("cachedTr=" + (cached ? cached.tr : ""));
   out.push("storeSaved=" + (String(localStorage.getItem("kataSulit.saved")).indexOf("${WORD}") >= 0));
-  out.push("storeCache=" + (String(localStorage.getItem("kataSulit.cache")).indexOf("${WORD}") >= 0));
+  out.push("storeCache=" + (String(localStorage.getItem("kataSulit.cache.v2")).indexOf("${WORD}") >= 0));
   out.push("chip=" + (document.querySelector("#chips").innerHTML.indexOf('data-cat="${CAT}"') >= 0));
   out.push("catRegistered=" + (CATEGORIES.indexOf("${CAT}") >= 0));
   out.push("count=" + document.querySelector("#count").textContent);
@@ -205,7 +205,7 @@ ok(get("via") === get("p1via") && get("via").length > 0, "the translator credit 
 ok(Number(get("meanings")) >= 1, "the meanings list survived", get("meanings"));
 ok(get("cached") === "yes" && get("cachedTr") === get("tr"), "the lookup is in the offline cache too", get("cached"));
 ok(get("storeSaved") === "true", "localStorage.kataSulit.saved holds it on file://");
-ok(get("storeCache") === "true", "localStorage.kataSulit.cache holds it on file://");
+ok(get("storeCache") === "true", "localStorage.kataSulit.cache.v2 holds it on file://");
 ok(get("chip") === "true" && get("catRegistered") === "true", "a filter chip exists for the category");
 ok(get("count") === "1 saved", "the count reads '1 saved'", get("count"));
 ok(get("uiVisible") === "true", "the list header, chips and shuffle are shown");

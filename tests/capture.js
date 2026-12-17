@@ -147,7 +147,7 @@ const shots = [
     // a word looked up earlier: the cache answers with no connection at all
     name: "06-cached",
     width: 1440, height: 900, budget: 5000,
-    seed: [["kataSulit.cache", {
+    seed: [["kataSulit.cache.v2", {
       diligent: {
         ts: 1,
         entry: Object.assign({}, SAVED[1], { meanings: SAVED[1].meanings })
