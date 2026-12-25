@@ -18,6 +18,12 @@ dependencies, no framework, no CDN.
 ```
 kata-sulit/
 ├── index.html            the whole app — markup, styles and script in one file
+├── favicon.svg           logo mark (vector) for browser tabs
+├── favicon-32.png        32 px PNG favicon fallback
+├── apple-touch-icon.png  180 px home-screen icon
+├── icon-192.png          manifest / Android icon
+├── icon-512.png          manifest / Android icon, large
+├── site.webmanifest      install metadata: name, theme colour, icons
 ├── vercel.json           Vercel static-deploy config (cache + security headers)
 ├── .vercelignore         keeps tests, screenshots and docs out of the deployment
 ├── supabase/schema.sql   the table, row-level security and upsert function accounts need

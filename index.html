@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kata Sulit Inggris – Indonesia</title>
 <meta name="description" content="Look up any English word: its Indonesian translation, an example sentence, and a category, loaded live from a public dictionary.">
+<meta name="theme-color" content="#4a3fbf" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#100e0c" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="site.webmanifest">
 <style>
 /* ============ tokens ============ */
 :root{
@@ -104,7 +110,14 @@ mark{background:var(--mark);color:var(--mark-ink);border-radius:3px;padding:0 .1
   padding-bottom:20px;margin-bottom:26px;
   border-bottom:1px solid var(--line);
 }
-.brand{display:flex;flex-direction:column;gap:5px;min-width:0}
+.brand{display:flex;align-items:center;gap:15px;min-width:0}
+.logo{flex-shrink:0;width:58px;height:58px;filter:drop-shadow(0 2px 5px rgba(25,23,20,.20))}
+.logo svg{display:block;width:100%;height:100%}
+.logo .tile{fill:url(#ksLogoGrad)}
+html[data-theme="dark"] .logo{filter:drop-shadow(0 3px 8px rgba(0,0,0,.55))}
+html[data-theme="dark"] .logo .tile{fill:#1a1714;stroke:#3a332c;stroke-width:6}
+.brand-text{display:flex;flex-direction:column;gap:5px;min-width:0}
+@media (max-width:560px){.brand{gap:11px;align-items:flex-start}.logo{width:44px;height:44px;margin-top:1px}}
 .eyebrow{
   font-size:10.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;
   color:var(--ink-3);
@@ -575,9 +588,32 @@ html[data-theme="dark"] .toast{background:var(--panel);color:var(--ink);border:1
 
   <header class="top">
     <div class="brand">
-      <div class="eyebrow">Kata Sulit Inggris – Indonesia</div>
-      <h1>Difficult English Words <span class="arrow">→</span> Indonesian</h1>
-      <p>Any English word &middot; looked up online &middot; translation, example, and category</p>
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 400 400" focusable="false">
+          <defs>
+            <linearGradient id="ksLogoGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#584cd6"/><stop offset="1" stop-color="#4035ad"/>
+            </linearGradient>
+            <filter id="ksLogoCard" x="-25%" y="-25%" width="150%" height="160%">
+              <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0d0b20" flood-opacity=".30"/>
+            </filter>
+          </defs>
+          <rect class="tile" x="3" y="3" width="394" height="394" rx="90" fill="url(#ksLogoGrad)"/>
+          <g transform="rotate(-3 200 200)">
+            <rect x="76" y="68" width="248" height="264" rx="30" fill="#fffdf8" filter="url(#ksLogoCard)"/>
+            <g transform="rotate(-1.4 200 243)">
+              <rect x="97" y="212" width="206" height="62" rx="16" fill="#fff2b8"/>
+              <rect x="112" y="222" width="174" height="46" rx="12" fill="#ffdf6b"/>
+            </g>
+            <path fill="#3a31a0" d="M286.08 268H232.3Q220.15 249.34 210.38 236.8Q200.62 224.26 185.41 205.31H180.43V248Q180.43 251.44 181.67 253.84Q182.92 256.23 186.65 257.86Q188.37 258.62 191.77 259.39Q195.17 260.15 198.52 260.54V268H126.36V260.54Q128.94 260.34 133.68 259.96Q138.42 259.58 140.33 258.81Q143.77 257.47 145.11 255.08Q146.45 252.69 146.45 249.05V152.77Q146.45 149.42 145.31 147.13Q144.16 144.83 140.33 143.01Q137.36 141.67 133.15 140.81Q128.94 139.95 126.36 139.66V132.2H200.91V139.66Q197.94 139.95 193.78 140.48Q189.62 141 186.65 141.96Q182.92 143.2 181.67 145.88Q180.43 148.56 180.43 151.82V197.56H184.45Q191.91 190.77 201.87 181.2Q211.82 171.63 217.27 165.5Q224.93 156.98 228.52 152.01Q232.11 147.03 232.11 143.39Q232.11 141.77 228.66 140.91Q225.22 140.04 218.14 139.66V132.2H277.18V139.66Q266.47 140.81 259.19 143.54Q251.92 146.27 244.74 152.68Q234.5 161.87 227.85 168.61Q221.2 175.36 210.77 185.89Q219.95 197.08 232.87 213.31Q245.79 229.53 258.62 244.94Q261.87 248.86 266.08 252.45Q270.29 256.04 275.37 258.24Q277.76 259.29 280.82 259.87Q283.88 260.44 286.08 260.54Z"/>
+          </g>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <div class="eyebrow">Kata Sulit Inggris – Indonesia</div>
+        <h1>Difficult English Words <span class="arrow">→</span> Indonesian</h1>
+        <p>Any English word &middot; looked up online &middot; translation, example, and category</p>
+      </div>
     </div>
     <div class="tools">
       <span class="who" id="whoami" hidden></span>

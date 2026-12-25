@@ -1,4 +1,4 @@
-# Only index.html needs to be served. Keep tests, screenshots, docs and
+# The page and its logo icons are served. Keep tests, screenshots, docs and
 # local artifacts out of the public Vercel deployment.
 .git
 .github

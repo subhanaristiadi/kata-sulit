@@ -1,0 +1,23 @@
+{
+  "name": "Kata Sulit Inggris – Indonesia",
+  "short_name": "Kata Sulit",
+  "description": "Look up any English word: its Indonesian translation, an example sentence, and a category.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f7f5f1",
+  "theme_color": "#4a3fbf",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
