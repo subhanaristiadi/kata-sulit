@@ -3,3 +3,5 @@ tmp/
 *.tmp
 Thumbs.db
 .DS_Store
+.vercel
+.env*

@@ -8,8 +8,9 @@ Sign in and every lookup you make is kept in your account, opens newest-first on
 any device, and the whole history downloads in one click as a real Excel
 workbook.
 
-**Live app:** <https://subhanaristiadi.github.io/kata-sulit/> — already pointed at the
-app's Supabase project, so **Sign in** works there today.
+**Live app:** <https://kata-sulit.vercel.app/> — hosted on Vercel and already pointed at
+the app's Supabase project, so **Sign in** works there once the URL is allowed
+in Supabase (see [Deploy to Vercel](#deploy-to-vercel)).
 
 Open `index.html` by double-clicking it. No build step, no server, no
 dependencies, no framework, no CDN.
@@ -17,6 +18,8 @@ dependencies, no framework, no CDN.
 ```
 kata-sulit/
 ├── index.html            the whole app — markup, styles and script in one file
+├── vercel.json           Vercel static-deploy config (cache + security headers)
+├── .vercelignore         keeps tests, screenshots and docs out of the deployment
 ├── supabase/schema.sql   the table, row-level security and upsert function accounts need
 ├── shots/                screenshots of the nine main states
 ├── tests/                the test suites (Node 22+; only the browser ones need Chrome)
@@ -125,10 +128,14 @@ project; the steps below are what to do for a fork or a fresh project.
      lookup: inserts the word the first time, otherwise updates its content,
      adds to `times` and bumps `last_seen`.
 3. **Point the project's links at the app.** In **Authentication → URL
-   Configuration**, set **Site URL** to
-   `https://subhanaristiadi.github.io/kata-sulit/` and add the same address to
-   **Redirect URLs**. Email links (confirmation, password reset) return to this
-   page. Use your own address if you host a fork.
+   Configuration**, set **Site URL** to your production Vercel address,
+   `https://kata-sulit.vercel.app/`, and add the same address to **Redirect
+   URLs**. If you sign in from preview deployments too, add a wildcard for them
+   (for example `https://*-your-scope.vercel.app/**`). Email links
+   (confirmation, password reset) return to this page. Use your own address if
+   you attach a custom domain or host a fork, and keep
+   `https://subhanaristiadi.github.io/kata-sulit/` in **Redirect URLs** while
+   any old reset links may still be opened.
 4. **Arrange for email to arrive.** Supabase's built-in SMTP service only
    delivers to addresses that are members of the project — anyone else's
    confirmation or reset mail is silently dropped. Before opening the app to
@@ -174,7 +181,7 @@ project; the steps below are what to do for a fork or a fresh project.
 
 Notes that save time:
 
-- Accounts need an **http(s) origin** — the live GitHub Pages site, or a local
+- Accounts need an **http(s) origin** — the live Vercel site, or a local
   server. Opening `index.html` from `file://` still looks words up and keeps My
   list, but the app cannot use accounts there because email links have to come
   back to a real URL. To check locally, serve the folder with any static server
@@ -187,6 +194,49 @@ Notes that save time:
   a dead or expired link explains what the server said, and a `?code=` link
   (PKCE) asks you to open the link in the same browser you requested it in.
   The app uses the implicit flow so links work from any browser.
+
+## Deploy to Vercel
+
+The app is a static site: `index.html` is the only file that needs to be served,
+there is no build step, and no environment variables are required. Vercel serves
+the repository root as-is; `vercel.json` adds cache and security headers, and
+`.vercelignore` keeps the tests, screenshots, docs and local `tmp/` out of the
+public deployment.
+
+### From the dashboard (recommended)
+
+1. Push this repository to GitHub (it lives at
+   <https://github.com/subhanaristiadi/kata-sulit>).
+2. Open <https://vercel.com/new> and import the repository.
+3. Keep the static defaults: Framework Preset **Other**, Root Directory `./`,
+   and leave Build Command, Output Directory and Install Command empty.
+4. Click **Deploy**. Every later push to `main` redeploys automatically. Add a
+   custom domain under **Settings → Domains** if you want one.
+5. Update Supabase **Authentication → URL Configuration** as in step 3 of
+   [Turn on accounts](#turn-on-accounts-one-time-setup) before using **Sign in**
+   on the new domain.
+
+### From the CLI
+
+```powershell
+npx vercel login
+npx vercel --prod
+```
+
+The first run links or creates the Vercel project (named `kata-sulit` by
+default) and writes a local `.vercel/` folder, which is gitignored. The
+production address is `https://kata-sulit.vercel.app/` unless that name is taken
+or a custom domain is attached.
+
+### What changes for readers
+
+Accounts, history and the Excel export live in Supabase, so they work on the
+new origin unchanged once its URL is allowed in Supabase. The browser session
+and the signed-out **My list** are stored per origin, though, so readers coming
+from the old GitHub Pages address sign in again on Vercel, and words saved only
+in the old browser's My list stay there. Once the Vercel site is verified you
+can turn GitHub Pages off in the repository settings; leaving it on keeps old
+bookmarks and password-reset links working against the same Supabase project.
 
 ## Reading it offline, and what is stored on the device
 
@@ -270,7 +320,7 @@ second tells you whether a given endpoint allows requests from a `file://`
 page.
 
 Beyond the suites, the live project was exercised once end to end: signing in on
-<https://subhanaristiadi.github.io/kata-sulit/> with a real account, looking
+the live site with a real account, looking
 `arduous` and `meticulous` up for real and watching both rows appear in
 `public.history` (the repeat lookup took `times` from 1 to 2), downloading the
 workbook and reading its sheet, removing `arduous` and seeing the server drop

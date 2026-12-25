@@ -1,0 +1,15 @@
+# Only index.html needs to be served. Keep tests, screenshots, docs and
+# local artifacts out of the public Vercel deployment.
+.git
+.github
+.gitignore
+.gitattributes
+.vercel
+.vercelignore
+.env*
+shots/
+supabase/
+tests/
+tmp/
+README.md
+node_modules/
